@@ -5,7 +5,7 @@ export interface Component { name: string; packages?: readonly string[]; version
  * Update this list whenever a runtime dependency is added, removed or upgraded.
  */
 export const COMPONENTS: Component[] = [
-  { name: "Next.js", packages: ["next"], version: "16.4.4", license: "MIT", copyright: "Copyright (c) 2025 Vercel, Inc.", use: "웹 앱 프레임워크" },
+  { name: "Next.js", packages: ["next"], version: "16.4.6", license: "MIT", copyright: "Copyright (c) 2025 Vercel, Inc.", use: "웹 앱 프레임워크" },
   { name: "React · React DOM · scheduler", packages: ["react", "react-dom", "scheduler"], version: "19.3.0 / 0.28.0", license: "MIT", copyright: "Copyright (c) Meta Platforms, Inc. and affiliates.", use: "화면 구성" },
   { name: "styled-jsx", packages: ["styled-jsx"], version: "5.1.6", license: "MIT", copyright: "Copyright (c) 2016-present Vercel, Inc.", use: "Next.js 런타임" },
   { name: "@swc/helpers", packages: ["@swc/helpers"], version: "0.5.23", license: "Apache-2.0", copyright: "© 강동윤 (SWC)", use: "Next.js 런타임 보조 코드" },

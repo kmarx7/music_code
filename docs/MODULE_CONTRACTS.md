@@ -173,13 +173,13 @@ interface EditSessionState { current: Score; past: readonly Score[]; future: rea
 
 | 구분 | 패키지 | 버전 | 이유 |
 |---|---|---|---|
-| runtime | `next` | 16.4.4 | App Router 기반 모듈형 모놀리스(ADR-001) |
+| runtime | `next` | 16.4.6 | App Router 기반 모듈형 모놀리스(ADR-001) |
 | runtime | `react` / `react-dom` | 19.3.0 | Next 16 peer 요구 |
 | runtime | `vexflow` | 5.0.0 | 악보 렌더 어댑터(ADR-008, 승인) |
 | runtime | `tone` | 15.1.22 | 스케줄 재생 어댑터(ADR-008, 승인) |
 | dev | `typescript` | ^5 | strict 타입 검사 |
 | dev | `@types/node` / `@types/react` / `@types/react-dom` | ^22 / ^19 / ^19 | 타입 |
-| dev | `eslint` / `eslint-config-next` | ^9 / 16.4.4 | Next 권장 린트 |
+| dev | `eslint` / `eslint-config-next` | ^9 / 16.4.6 | Next 권장 린트 |
 | dev | `vitest` | ^5.1.0 | 단위 테스트 |
 | dev | `dependency-cruiser` | ^18.7.2 | 레이어·순환 의존성 검사 |
 | dev | `@playwright/test` | ^1.65.0 | 브라우저 E2E(Chromium, 프로덕션 빌드 대상) |
