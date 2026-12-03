@@ -5,3 +5,4 @@ export * from "./NoteLabelsControl";
 export * from "./RangeSelect";
 export * from "./ClipboardControls";
 export * from "./RefineSection";
+export * from "./WrittenPitchNote";

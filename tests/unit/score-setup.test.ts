@@ -21,7 +21,7 @@ describe("parseScoreSetup (Phase 7 /new, /record step 1)", () => {
     [{ tempo: "401" }, "템포"],
     [{ tempo: "90.5" }, "템포"],
     [{ key: "major:9" }, "조성"],
-    [{ instrument: "violin" }, "악기"],
+    [{ instrument: "tuba" }, "악기"],
     // Listed but not confirmed (B-1): refused even if the form is tampered with.
     [{ instrument: "hyang-piri" }, "악기"],
     // Listed as 준비 중: refused even if the form is tampered with.
@@ -34,8 +34,11 @@ describe("parseScoreSetup (Phase 7 /new, /record step 1)", () => {
 
   it("offers the piano and the two gayageums; 산조대금 is listed as 준비 중; the retired piri is not listed (B-6)", () => {
     expect(SETUP_INSTRUMENTS.filter((instrument) => instrument.available).map((instrument) => instrument.id))
-      .toEqual(["piano", "gayageum-25", "gayageum-12-sanjo"]);
+      .toEqual(["piano", "gayageum-25", "gayageum-12-sanjo", "trumpet-bb", "clarinet-bb", "sax-soprano", "sax-alto", "sax-tenor", "sax-baritone", "horn-f", "clarinet-a", "flute", "violin"]);
     expect(SETUP_INSTRUMENTS.map((instrument) => [instrument.id, instrument.label])).toEqual([
-      ["piano", "피아노"], ["gayageum-25", "25현 가야금"], ["gayageum-12-sanjo", "12현 산조가야금"], ["daegeum-sanjo", "산조대금 (준비 중)"]]);
+      ["piano", "피아노"], ["gayageum-25", "25현 가야금"], ["gayageum-12-sanjo", "12현 산조가야금"],
+      ["trumpet-bb", "B♭ 트럼펫"], ["clarinet-bb", "B♭ 클라리넷"], ["sax-soprano", "소프라노 색소폰"], ["sax-alto", "알토 색소폰"],
+      ["sax-tenor", "테너 색소폰"], ["sax-baritone", "바리톤 색소폰"], ["horn-f", "F 호른"], ["clarinet-a", "A 클라리넷"],
+      ["flute", "플루트"], ["violin", "바이올린"], ["daegeum-sanjo", "산조대금 (준비 중)"]]);
   });
 });

@@ -57,7 +57,7 @@ describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => 
 
   it("protects against an unknown or malformed instrument", () => {
     const score = createEmptyScore({ id: "s", createdAt: at });
-    const unknown = JSON.stringify({ ...score, parts: score.parts.map((part) => ({ ...part, instrument: "violin" })) });
+    const unknown = JSON.stringify({ ...score, parts: score.parts.map((part) => ({ ...part, instrument: "tuba" })) });
     expect(deserializeScore(unknown)).toMatchObject({ ok: false, code: "INVALID_SCORE" });
     const malformed = JSON.stringify({ ...score, parts: score.parts.map((part) => ({ ...part, instrument: 7 })) });
     expect(deserializeScore(malformed)).toMatchObject({ ok: false, code: "INVALID_SHAPE" });
@@ -80,7 +80,7 @@ describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => 
     expect(result.score.updatedAt).toBe(at);
     expect(pitches(result.score)).toEqual(pitches(source));
     expect(result.score.parts[0].clef).toBe(source.parts[0].clef);
-    expect(applyEditCommand(source, { type: "SetInstrument", partId: source.parts[0].id, instrument: "violin" as never, updatedAt: at }))
+    expect(applyEditCommand(source, { type: "SetInstrument", partId: source.parts[0].id, instrument: "tuba" as never, updatedAt: at }))
       .toMatchObject({ ok: false, error: { code: "INVALID_INSTRUMENT" } });
     expect(applyEditCommand(source, { type: "SetInstrument", partId: "missing", instrument: "piano", updatedAt: at }))
       .toMatchObject({ ok: false, error: { code: "PART_NOT_FOUND" } });
@@ -105,7 +105,7 @@ describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => 
       range: null, tunings: [], grandStaff: false });
     // A stored "hyang-piri" part still opens (schema v3 compatibility); the piri is just never offered.
     expect(getInstrumentProfile("hyang-piri")).toMatchObject({ name: "향피리", verified: false, listed: false, range: null, tunings: [] });
-    expect(listedInstruments().map((profile) => profile.id)).toEqual(["piano", "gayageum-25", "gayageum-12-sanjo", "daegeum-sanjo"]);
+    expect(listedInstruments().map((profile) => profile.id)).toEqual(["piano", "gayageum-25", "gayageum-12-sanjo", "trumpet-bb", "clarinet-bb", "sax-soprano", "sax-alto", "sax-tenor", "sax-baritone", "horn-f", "clarinet-a", "flute", "violin", "daegeum-sanjo"]);
   });
 
   it("25현 가야금 carries the expert-confirmed values (B-1, 2026-11-15): Eb2–Ab5, Eb조 and Ab조, sounding pitch", () => {
@@ -135,6 +135,8 @@ describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => 
     expect(sanjo.tunings.map((tuning) => [tuning.id, tuning.name, tuning.stringMidis])).toEqual([["sanjo", "산조 조율", open]]);
     expect(INSTRUMENT_IDS).toContain("gayageum-12-sanjo");
     // 정악(풍류)가야금 is not offered for now (user decision 2026-11-15).
-    expect(INSTRUMENT_IDS).toHaveLength(5);
+    // Phase 8 step 4 (2026-11-20) appended ten Western instruments after the five Korean-music-era ids.
+    expect(INSTRUMENT_IDS).toHaveLength(15);
+    expect(INSTRUMENT_IDS.slice(0, 5)).toEqual(["piano", "hyang-piri", "gayageum-25", "gayageum-12-sanjo", "daegeum-sanjo"]);
   });
 });

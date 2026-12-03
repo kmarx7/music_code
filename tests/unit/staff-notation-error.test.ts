@@ -4,7 +4,7 @@ import { renderScoreInto, NotationRenderError } from "@/adapters/vexflow/renderS
 import { baseScore, withMeasureEvents } from "../fixtures/scores";
 import { createNoteEvent, createRestEvent } from "@/domain/score";
 const hooks = vi.hoisted(() => ({ setup: undefined as undefined | (() => (() => void)), host: null as unknown }));
-vi.mock("react", () => ({ useRef: () => ({ current: hooks.host }), useEffect: (setup: () => () => void) => { hooks.setup = setup; } }));
+vi.mock("react", () => ({ useMemo: <T,>(make: () => T) => make(), useRef: () => ({ current: hooks.host }), useEffect: (setup: () => () => void) => { hooks.setup = setup; } }));
 vi.mock("@/adapters/vexflow/renderScore", () => ({ renderScoreInto: vi.fn(), NotationRenderError: class extends Error { constructor(issue: { message: string }) { super(issue.message); } } }));
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 function host() {

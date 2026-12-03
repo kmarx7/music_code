@@ -28,7 +28,34 @@ export interface InstrumentProfile {
   grandStaff: boolean;
   /** Shown in instrument lists. False for a retired instrument that stored scores may still name (향피리). */
   listed: boolean;
+  /**
+   * Sounding → written pitch (Phase 8 step 4). The Score keeps sounding pitch; display, print and MusicXML add this.
+   * `label` names the interval in Korean ("장2도"), null for an instrument written at sounding pitch.
+   */
+  transposition: InstrumentTransposition;
 }
+
+export interface InstrumentTransposition { semitones: number; diatonicSteps: number; label: string | null }
+
+const CONCERT: InstrumentTransposition = { semitones: 0, diatonicSteps: 0, label: null };
+const TREBLE_ONLY: readonly Clef[] = ["treble"];
+
+/**
+ * Western instruments (Phase 8 step 4). Written ranges from the Symphony Orchestra Library Center table "Ranges of
+ * Orchestral Instruments" (orchestralibrary.com/reftables/rang.html, read 2026-11-20, `docs/INSTRUMENTS.md` §6),
+ * stored here at sounding pitch; `label` keeps the written range, as these players read it, marked "(기보음)" when it differs.
+ */
+function western(id: InstrumentId, name: string, written: { low: number; high: number; label: string },
+  transposition: InstrumentTransposition): InstrumentProfile {
+  return { id, name, verified: true,
+    range: { lowMidi: written.low - transposition.semitones, highMidi: written.high - transposition.semitones,
+      // Ranges are read next to sounding ones (가야금); mark a written range so nobody reads it as sound.
+      label: transposition.semitones === 0 ? written.label : `${written.label} (기보음)` },
+    clefs: TREBLE_ONLY, tunings: [], grandStaff: false, listed: true, transposition };
+}
+const BB_MAJOR_SECOND: InstrumentTransposition = { semitones: 2, diatonicSteps: 1, label: "장2도" };
+const SAX_WRITTEN = { low: 58, high: 91, label: "Bb3–G6" };
+const CLARINET_WRITTEN = { low: 52, high: 96, label: "E3–C7" };
 
 /**
  * 25현 가야금 Eb조 (B-1, confirmed by a player on 2026-11-15, `docs/INSTRUMENTS.md`): strings 1–25 lowest first,
@@ -45,21 +72,23 @@ const GAYAGEUM_25_AB: readonly number[] = GAYAGEUM_25_EB.map((midi) => (midi % 1
 const GAYAGEUM_12_SANJO: readonly number[] = [43, 48, 50, 55, 57, 60, 62, 64, 67, 69, 72, 74];
 
 const PROFILES: Record<InstrumentId, InstrumentProfile> = {
-  piano: { id: "piano", name: "피아노", verified: true, range: { lowMidi: 21, highMidi: 108, label: "A0–C8" }, clefs: SUPPORTED_CLEFS, tunings: [], grandStaff: false, listed: true },
+  piano: { id: "piano", name: "피아노", verified: true, range: { lowMidi: 21, highMidi: 108, label: "A0–C8" }, clefs: SUPPORTED_CLEFS, tunings: [], grandStaff: false, listed: true, transposition: CONCERT },
   // Retired 2026-11-15 (user: 향피리 대신 산조대금). Kept so a stored part that names it still opens.
-  "hyang-piri": { id: "hyang-piri", name: "향피리", verified: false, range: null, clefs: SUPPORTED_CLEFS, tunings: [], grandStaff: false, listed: false },
+  "hyang-piri": { id: "hyang-piri", name: "향피리", verified: false, range: null, clefs: SUPPORTED_CLEFS, tunings: [], grandStaff: false, listed: false, transposition: CONCERT },
   "gayageum-25": {
     id: "gayageum-25", name: "25현 가야금", verified: true, range: { lowMidi: 39, highMidi: 80, label: "Eb2–Ab5" }, clefs: SUPPORTED_CLEFS,
     tunings: [{ id: "eb", name: "Eb조", stringMidis: GAYAGEUM_25_EB, keyFifths: -3 }, { id: "ab", name: "Ab조", stringMidis: GAYAGEUM_25_AB, keyFifths: -4 }],
     // B-1 second answer: 25현 scores use the grand staff.
     grandStaff: true,
     listed: true,
+    transposition: CONCERT,
   },
   "gayageum-12-sanjo": {
     id: "gayageum-12-sanjo", name: "12현 산조가야금", verified: true, range: { lowMidi: 43, highMidi: 74, label: "G2–D5" }, clefs: SUPPORTED_CLEFS,
     tunings: [{ id: "sanjo", name: "산조 조율", stringMidis: GAYAGEUM_12_SANJO, keyFifths: null }],
     grandStaff: false,
     listed: true,
+    transposition: CONCERT,
   },
   /*
    * 산조대금 (user decision 2026-11-15: replaces 향피리). Waiting for a player's confirmation (user decision
@@ -67,7 +96,17 @@ const PROFILES: Record<InstrumentId, InstrumentProfile> = {
    * C4–F6 (MIDI 60–89), sounding pitch, one treble staff — is recorded in `docs/INSTRUMENTS.md` §2-2 only.
    */
   "daegeum-sanjo": { id: "daegeum-sanjo", name: "산조대금", verified: false, range: null,
-    clefs: SUPPORTED_CLEFS, tunings: [], grandStaff: false, listed: true },
+    clefs: SUPPORTED_CLEFS, tunings: [], grandStaff: false, listed: true, transposition: CONCERT },
+  "trumpet-bb": western("trumpet-bb", "B♭ 트럼펫", { low: 54, high: 86, label: "F#3–D6" }, BB_MAJOR_SECOND),
+  "clarinet-bb": western("clarinet-bb", "B♭ 클라리넷", CLARINET_WRITTEN, BB_MAJOR_SECOND),
+  "sax-soprano": western("sax-soprano", "소프라노 색소폰", SAX_WRITTEN, BB_MAJOR_SECOND),
+  "sax-alto": western("sax-alto", "알토 색소폰", SAX_WRITTEN, { semitones: 9, diatonicSteps: 5, label: "장6도" }),
+  "sax-tenor": western("sax-tenor", "테너 색소폰", SAX_WRITTEN, { semitones: 14, diatonicSteps: 8, label: "장9도" }),
+  "sax-baritone": western("sax-baritone", "바리톤 색소폰", SAX_WRITTEN, { semitones: 21, diatonicSteps: 12, label: "장6도 + 한 옥타브" }),
+  "horn-f": western("horn-f", "F 호른", { low: 42, high: 84, label: "F#2–C6" }, { semitones: 7, diatonicSteps: 4, label: "완전5도" }),
+  "clarinet-a": western("clarinet-a", "A 클라리넷", CLARINET_WRITTEN, { semitones: 3, diatonicSteps: 2, label: "단3도" }),
+  flute: western("flute", "플루트", { low: 60, high: 98, label: "C4–D7" }, CONCERT),
+  violin: western("violin", "바이올린", { low: 55, high: 105, label: "G3–A7" }, CONCERT),
 };
 
 export const DEFAULT_INSTRUMENT: InstrumentId = "piano";
@@ -106,4 +145,10 @@ export function exportPartName(part: Part): string {
 /** Whether this part is drawn and exported on a grand staff (its instrument's convention). */
 export function usesGrandStaff(part: Part): boolean {
   return getInstrumentProfile(instrumentOf(part)).grandStaff;
+}
+
+/** Whether the instrument is written at a different pitch than it sounds. */
+export function isTransposingInstrument(id: InstrumentId): boolean {
+  const { semitones, diatonicSteps } = getInstrumentProfile(id).transposition;
+  return semitones !== 0 || diatonicSteps !== 0;
 }

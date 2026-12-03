@@ -15,7 +15,9 @@ export const SUPPORTED_CLEFS = ["treble", "bass"] as const;
 
 /** Instruments a part can be written for (v3, Phase 7 decision 6). Profiles live in `instruments.ts`. */
 /** "hyang-piri" is retired (replaced by 산조대금, 2026-11-15) but stays readable so stored v3 parts still open. */
-export const INSTRUMENT_IDS = ["piano", "hyang-piri", "gayageum-25", "gayageum-12-sanjo", "daegeum-sanjo"] as const;
+export const INSTRUMENT_IDS = ["piano", "hyang-piri", "gayageum-25", "gayageum-12-sanjo", "daegeum-sanjo",
+  // Phase 8 step 4 (2026-11-20): Western wind and string instruments, appended so stored ids never move.
+  "trumpet-bb", "clarinet-bb", "sax-soprano", "sax-alto", "sax-tenor", "sax-baritone", "horn-f", "clarinet-a", "flute", "violin"] as const;
 export type InstrumentId = (typeof INSTRUMENT_IDS)[number];
 
 export const SUPPORTED_MODES = ["major", "minor"] as const;

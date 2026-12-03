@@ -13,7 +13,7 @@ export interface InstrumentFit {
   /** Logical attacks (tie continuations once) outside the range. */
   readonly outside: { readonly below: number; readonly above: number; readonly total: number };
   readonly logicalNoteCount: number;
-  /** A clef to suggest for a one-staff instrument, from the median sounding note; null on a grand staff or with no notes. */
+  /** A clef to suggest for a one-staff instrument: its only clef, else from the median sounding note; null on a grand staff or with no notes. */
   readonly suggestedClef: Clef | null;
 }
 
@@ -35,7 +35,10 @@ export function analyzeInstrumentFit(score: Score, instrument: InstrumentId): In
   const below = range ? pitches.filter((midi) => midi < range.minMidi).length : 0;
   const above = range ? pitches.filter((midi) => midi > range.maxMidi).length : 0;
   let suggestedClef: Clef | null = null;
-  if (!profile.grandStaff && pitches.length > 0) {
+  if (!profile.grandStaff && profile.clefs.length === 1) {
+    // One-clef instruments (trumpet, saxophones…) are read on that clef whatever they sound like.
+    suggestedClef = profile.clefs[0];
+  } else if (!profile.grandStaff && pitches.length > 0) {
     const sorted = [...pitches].sort((a, b) => a - b);
     // Lower median, so an even split leans to the staff that holds the lower half.
     const median = sorted[Math.floor((sorted.length - 1) / 2)];

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { exportFileName } from "@/application";
 import { KEY_SIGNATURE_OPTIONS, type NoteLabelMode } from "@/domain/music-theory";
 import type { Score } from "@/domain/score/types";
-import { getInstrumentProfile, instrumentOf, pressedNoteIds, recommendTunings } from "@/domain/score";
+import { getInstrumentProfile, instrumentOf, pressedNoteIds, recommendTunings, writtenPitchSummary, writtenScore } from "@/domain/score";
 import { NotationRenderError } from "@/adapters/vexflow/renderScore";
 import { renderPrintRows } from "@/adapters/vexflow/printRows";
 
@@ -68,7 +68,8 @@ export function PrintView({ load, labelMode, tuningId = null }: PrintViewProps) 
     let active = true;
     const target = rows.current;
     document.title = exportFileName(score.title, "pdf").replace(/\.pdf$/, "");
-    renderPrintRows(host.current, score, labelMode, pressed).then((svgs) => {
+    // The printed page is handed to the player: always the instrument's written pitch (Phase 8 step 4 spec §3.5).
+    renderPrintRows(host.current, writtenScore(score).score, labelMode, pressed).then((svgs) => {
       if (!active) return;
       target.replaceChildren(...svgs.map((svg) => {
         const row = document.createElement("div");
@@ -88,6 +89,7 @@ export function PrintView({ load, labelMode, tuningId = null }: PrintViewProps) 
 
   const ready = state.kind === "ready" && drawn?.score === state.score;
   const part = score?.parts[0];
+  const written = part ? writtenPitchSummary(part) : null;
   const otherParts = score ? score.parts.length - 1 : 0;
   return (
     <main className="print-page" data-testid="print-view" data-state={state.kind === "error" ? "error" : ready ? "ready" : "loading"}
@@ -109,9 +111,10 @@ export function PrintView({ load, labelMode, tuningId = null }: PrintViewProps) 
         <h1 data-testid="print-title" style={{ fontSize: 22, margin: "0 0 4px", overflowWrap: "anywhere" }}>{score.title}</h1>
         {/* Decision 9: instrument and, when marks are printed, the tuning they follow. */}
         <p data-testid="print-instrument" style={{ margin: "0 0 2px", fontSize: 13 }}>
-          {getInstrumentProfile(instrumentOf(part)).name}{tuning ? ` · ${tuning.name}` : ""}</p>
+          {getInstrumentProfile(instrumentOf(part)).name}{tuning ? ` · ${tuning.name}` : ""}
+          {written ? ` · 실제 소리보다 ${written.interval} 높게 적음` : ""}</p>
         <p data-testid="print-meta" style={{ margin: 0, fontSize: 12, color: "#3f4652" }}>
-          ♩ = {score.tempoBpm} · {part.timeSignature.numerator}/{part.timeSignature.denominator}박자 · {keyLabel(score)} · 마디 {part.measures.length}개
+          ♩ = {score.tempoBpm} · {part.timeSignature.numerator}/{part.timeSignature.denominator}박자 · {written ? written.writtenKey : keyLabel(score)} · 마디 {part.measures.length}개
         </p>
       </header> : null}
       <div ref={rows} data-testid="print-rows" hidden={state.kind === "error"} />

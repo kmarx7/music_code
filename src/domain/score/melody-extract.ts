@@ -27,7 +27,7 @@ export const IMPORT_NOTICE_CODES = [
   "LOWER_STAFF_DROPPED", "CHORD_NOTES_DROPPED", "OVERLAP_TRUNCATED", "ROUNDED_TO_GRID", "DROPPED_ZERO_LENGTH",
   "GRACE_DROPPED", "CUE_DROPPED", "PITCH_UNSUPPORTED", "TIME_SIGNATURE_CHANGED", "KEY_CHANGED", "MODE_AS_MAJOR",
   "TEMPO_CLAMPED", "TEMPO_CHANGED", "PICKUP_PADDED", "REPEATS_IGNORED", "LYRICS_IGNORED", "DIRECTIONS_IGNORED",
-  "PERFORMANCE_QUANTIZED", "DRUMS_IGNORED", "KEY_ASSUMED",
+  "PERFORMANCE_QUANTIZED", "DRUMS_IGNORED", "KEY_ASSUMED", "TRANSPOSED_PART_READ",
 ] as const;
 export type ImportNoticeCode = (typeof IMPORT_NOTICE_CODES)[number];
 
@@ -142,6 +142,7 @@ export function extractMelody(
   // Key: the first one; modes other than major/minor are read as major with the same fifths.
   const firstKey = part.keys[0] ?? { tick: 0, fifths: 0, mode: null, nonStandard: false };
   if (part.keys.length === 0) log.add("KEY_ASSUMED");
+  if (part.readAsConcert) log.add("TRANSPOSED_PART_READ");
   if (firstKey.nonStandard || !Number.isInteger(firstKey.fifths) || firstKey.fifths < -7 || firstKey.fifths > 7) {
     return { ok: false, code: "UNSUPPORTED_KEY", message: "이 악보의 조표는 아직 지원하지 않습니다." };
   }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { NoteLabelMode } from "@/domain/music-theory";
 import type { Score } from "@/domain/score/types";
-import { measureTicks } from "@/domain/score";
+import { measureTicks, writtenScore } from "@/domain/score";
 import { NotationRenderError, renderScoreInto, STAFF_ROW_LAYOUT } from "@/adapters/vexflow/renderScore";
 
 const NO_RANGE: readonly string[] = [];
@@ -38,14 +38,24 @@ export function compactStaffScore(score: Score, cursorTick: number | null): Scor
   return { ...score, parts: score.parts.map((candidate, index) => (index === 0 ? { ...candidate, measures: candidate.measures.slice(0, keep) } : candidate)) };
 }
 
-export function StaffView({ score, cursorTick = null, labelMode = "none", onSelectEvent, rangeEventIds = NO_RANGE, pressedEventIds }: {
+export function StaffView({ score: stored, cursorTick = null, labelMode = "none", onSelectEvent, rangeEventIds = NO_RANGE, pressedEventIds,
+  concertPitch = false }: {
   score: Score; cursorTick?: number | null; labelMode?: NoteLabelMode; onSelectEvent?: (eventId: string) => void;
+  /**
+   * Draw a transposing instrument's part at its sound instead of its written pitch (Phase 8 step 4, "실제 소리로 보기").
+   * A UI choice only: the stored Score is always at sounding pitch and is never changed here.
+   */
+  concertPitch?: boolean;
   /** Attacks marked "누름" in the chosen tuning (B-4). Display only; keep the set's identity stable between renders. */
   pressedEventIds?: ReadonlySet<string>;
   /** Original event IDs of the current range selection. Changing it does not redraw the SVG. */
   rangeEventIds?: readonly string[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Players read their written pitch; event ids are kept, so selection, cursor and playback highlights still match.
+  const written = useMemo(() => (concertPitch ? { score: stored, failedPartIds: [] as readonly string[] } : writtenScore(stored)), [stored, concertPitch]);
+  const score = written.score;
+  const drawnAs = written.score === stored ? "sounding" : "written";
 
   useEffect(() => {
     const element = ref.current;
@@ -77,6 +87,7 @@ export function StaffView({ score, cursorTick = null, labelMode = "none", onSele
     <div
       ref={ref}
       data-testid="staff"
+      data-pitch={drawnAs}
       // A wide score scrolls sideways; keyboard users scroll it with the arrow keys once it has focus (WCAG 2.1.1).
       role="region"
       aria-label="악보"

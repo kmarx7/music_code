@@ -17,8 +17,8 @@ const note = (id: string, step: "C" | "D" | "E" | "F" | "G" | "A" | "B", octave:
   createNoteEvent({ id, step, octave, startTick, durationTicks });
 
 describe("악기에 맞추기 (B-3, decision 7)", () => {
-  it("offers only instruments whose values are confirmed: the piano and the two gayageums", () => {
-    expect(selectableInstruments().map((profile) => profile.id)).toEqual(["piano", "gayageum-25", "gayageum-12-sanjo"]);
+  it("offers only instruments whose values are confirmed: the piano, the two gayageums and the Western instruments", () => {
+    expect(selectableInstruments().map((profile) => profile.id)).toEqual(["piano", "gayageum-25", "gayageum-12-sanjo", "trumpet-bb", "clarinet-bb", "sax-soprano", "sax-alto", "sax-tenor", "sax-baritone", "horn-f", "clarinet-a", "flute", "violin"]);
   });
 
   it("counts sounding notes outside the instrument's range, a tie continuation once", () => {

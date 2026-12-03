@@ -9,7 +9,7 @@ import {
 } from "@/domain/score";
 import type { ImportedScore, ImportRhythmRule, InstrumentId, KeySignature, PlaybackPosition, Score, TransposeSpec } from "@/domain/score";
 import { KEY_SIGNATURE_OPTIONS, type TransposeDirection } from "@/domain/music-theory";
-import { StaffView } from "@/features/score-editor";
+import { StaffView, WrittenPitchNote } from "@/features/score-editor";
 import { highlightPlayback, PlaybackControls } from "@/features/playback";
 import { takeCard, TakeStepList } from "@/features/audio-recording";
 import { describeImportNotice } from "./notices";
@@ -267,7 +267,7 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
             </div>
           ) : null}
 
-          {result?.ok ? <ScorePreview score={result.score} testId="import-result" /> : null}
+          {result?.ok ? <><ScorePreview score={result.score} testId="import-result" /><WrittenPitchNote part={result.score.parts[0]} testId="import-written-pitch" /></> : null}
           {result && !result.ok ? <p role="alert" className="hb-alert">{result.message}</p> : null}
           {createError ? <p role="alert" className="hb-alert">{createError}</p> : null}
           <div className="hb-actions" style={{ marginTop: 12 }}>

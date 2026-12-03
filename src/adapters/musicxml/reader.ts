@@ -7,6 +7,8 @@ import type {
  * <chord/> and grace notes), <backup>/<forward> move it. Ticks are duration * 960 / divisions, so tuplets stay
  * exact when divisions allow and may be fractional otherwise. Grace notes are kept with length 0; cue notes are
  * flagged. Repeats, lyrics and directions are only counted. Works on any DOM-like tree (XmlElementLike).
+ * A part with <transpose> (a transposing instrument written above or below its sound, Phase 8 step 4) is read back
+ * at sounding pitch from that point on: notes and the keys of the same and later <attributes>.
  */
 
 export interface XmlElementLike {
@@ -26,6 +28,21 @@ const STEPS = new Set<string>(["C", "D", "E", "F", "G", "A", "B"]);
 const NOTATIONS_KEPT = new Set(["tied", "tuplet", "slur"]);
 
 const localName = (element: XmlElementLike) => element.tagName.replace(/^.*:/, "");
+
+const STEP_ORDER: readonly DiatonicStep[] = ["C", "D", "E", "F", "G", "A", "B"];
+const STEP_SEMITONES: Readonly<Record<DiatonicStep, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/** Written → sounding, as <transpose> states it, with octaves folded in. */
+interface Transposition { semitones: number; diatonicSteps: number }
+const NO_TRANSPOSITION: Transposition = { semitones: 0, diatonicSteps: 0 };
+
+function sounding(pitch: { step: DiatonicStep; alter: number; octave: number }, by: Transposition) {
+  if (by.semitones === 0 && by.diatonicSteps === 0) return pitch;
+  const index = STEP_ORDER.indexOf(pitch.step) + by.diatonicSteps;
+  const step = STEP_ORDER[((index % 7) + 7) % 7]!;
+  const octave = pitch.octave + Math.floor(index / 7);
+  const midi = 12 * pitch.octave + STEP_SEMITONES[pitch.step] + pitch.alter + by.semitones;
+  return { step, alter: midi - (12 * octave + STEP_SEMITONES[step]), octave };
+}
 function childrenOf(element: XmlElementLike): XmlElementLike[] {
   return Array.from(element.children);
 }
@@ -66,10 +83,18 @@ function countDirections(direction: XmlElementLike): number {
   return count;
 }
 
-function readKey(key: XmlElementLike, tick: number): ImportedKey {
+function readKey(key: XmlElementLike, tick: number, by: Transposition): ImportedKey {
   const fifths = number(child(key, "fifths"));
   if (fifths === null) return { tick, fifths: 0, mode: text(child(key, "mode")), nonStandard: true };
-  return { tick, fifths, mode: text(child(key, "mode")), nonStandard: false };
+  // Octaves cancel out: a semitone moves the key 7 fifths, a letter step −12.
+  return { tick, fifths: fifths + 7 * by.semitones - 12 * by.diatonicSteps, mode: text(child(key, "mode")), nonStandard: false };
+}
+
+function readTransposition(element: XmlElementLike): Transposition {
+  const chromatic = number(child(element, "chromatic")) ?? 0;
+  const diatonic = number(child(element, "diatonic")) ?? Math.round((chromatic * 7) / 12);
+  const octaves = (number(child(element, "octave-change")) ?? 0) - (child(element, "double") ? 1 : 0);
+  return { semitones: chromatic + 12 * octaves, diatonicSteps: diatonic + 7 * octaves };
 }
 
 function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], ignored: Ignored): ImportedPart {
@@ -82,6 +107,8 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
   let measureStart = 0;
   let measureTicks = 4 * TICKS_PER_QUARTER;
   let lastNoteStart = 0;
+  let transposition = NO_TRANSPOSITION;
+  let readAsConcert = false;
 
   for (const measure of childrenOf(part).filter((item) => localName(item) === "measure")) {
     const measureNumber = measure.getAttribute("number") ?? String(measures.length + 1);
@@ -96,8 +123,13 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
           if (nextDivisions !== null && nextDivisions > 0) divisions = nextDivisions;
           const nextStaves = number(child(item, "staves"));
           if (nextStaves !== null && nextStaves > 0) staves = nextStaves;
+          const transpose = child(item, "transpose");
+          if (transpose) {
+            transposition = readTransposition(transpose);
+            if (transposition.semitones !== 0 || transposition.diatonicSteps !== 0) readAsConcert = true;
+          }
           const key = child(item, "key");
-          if (key) keys.push(readKey(key, cursor));
+          if (key) keys.push(readKey(key, cursor, transposition));
           const time = child(item, "time");
           const beats = number(time && child(time, "beats"));
           const beatType = number(time && child(time, "beat-type"));
@@ -116,7 +148,7 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
           const step = text(pitchElement && child(pitchElement, "step"));
           const octave = number(pitchElement && child(pitchElement, "octave"));
           const pitch = pitchElement && step && STEPS.has(step) && octave !== null
-            ? { step: step as DiatonicStep, alter: number(child(pitchElement, "alter")) ?? 0, octave }
+            ? sounding({ step: step as DiatonicStep, alter: number(child(pitchElement, "alter")) ?? 0, octave }, transposition)
             : null;
           const ties = childrenOf(item).filter((entry) => localName(entry) === "tie").map((entry) => entry.getAttribute("type"));
           const notations = childrenOf(item).filter((entry) => localName(entry) === "notations");
@@ -175,7 +207,8 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
     measureStart += lengthTicks;
   }
 
-  return { id: part.getAttribute("id") ?? `P${tempos.length}`, name, staves, notes, measures, timeSignatures, keys };
+  return { id: part.getAttribute("id") ?? `P${tempos.length}`, name, staves, notes, measures, timeSignatures, keys,
+    ...(readAsConcert ? { readAsConcert } : {}) };
 }
 
 /** Same tick: the later mark wins; consecutive equal tempos collapse. */

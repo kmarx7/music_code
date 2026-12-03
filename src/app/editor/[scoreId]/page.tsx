@@ -6,12 +6,12 @@ import { useParams, useRouter } from "next/navigation";
 import type { Pitch } from "@/domain/score/types";
 import { formatNoteLabel, koreanFixedDo, letterName, type NoteLabelMode } from "@/domain/music-theory";
 import { ScoreConflictError, ScoreReadError, importScoreBackup, exportScoreBackup, openOrCreateScore, planAppendNote, planAppendRest, planNoteAt, probeScoreStorage } from "@/application";
-import { createEmptyScore, measureTicks, pressedNoteIds, recommendTunings, TICKS_PER_QUARTER } from "@/domain/score";
+import { createEmptyScore, instrumentOf, isTransposingInstrument, measureTicks, pressedNoteIds, recommendTunings, TICKS_PER_QUARTER } from "@/domain/score";
 import { downloadScoreJson } from "@/adapters/file-export/json";
 import { createUnavailableScoreRepository, getScoreRepository } from "@/adapters/indexeddb";
 import { scoreStore } from "@/store/score-store";
 import { useScoreState } from "@/store/useScoreStore";
-import { ClipboardControls, compactStaffScore, EditCursor, NoteLabelsControl, RangeSelect, RefineSection, ScoreSettings, StaffView } from "@/features/score-editor";
+import { ClipboardControls, compactStaffScore, EditCursor, NoteLabelsControl, RangeSelect, RefineSection, ScoreSettings, StaffView, WrittenPitchNote } from "@/features/score-editor";
 import { midiToPitch, PianoKeyboard } from "@/features/piano-input";
 import { SaveButton, useAutosave, type AutosaveHandle } from "@/features/score-library";
 import { PlaybackControls, highlightPlayback } from "@/features/playback";
@@ -180,6 +180,8 @@ function EditorWorkspace({ initialRevision, memoryOnly }: { initialRevision: num
     cursorRef.current = tick; setCursorTick(tick);
   }, []);
   const [labelMode, setLabelMode] = useState<NoteLabelMode>("none");
+  // "실제 소리로 보기" (Phase 8 step 4): a view choice, never part of the Score, its JSON or the edit history.
+  const [concertView, setConcertView] = useState(false);
   // Work mode (decision 4): UI state only, never stored. Old "?start=" links open the input mode.
   const [mode, setMode] = useState<EditorMode>("input");
   const [renaming, setRenaming] = useState(false);
@@ -294,6 +296,7 @@ function EditorWorkspace({ initialRevision, memoryOnly }: { initialRevision: num
   const score = session.current;
   const storageBlocked = saveStatus === "conflict" || saveStatus === "deleted";
   const part = score.parts[0];
+  const transposing = part ? isTransposingInstrument(instrumentOf(part)) : false;
   const events = part.measures.flatMap((measure) => measure.events);
   const notes = events.filter((event) => event.kind === "note");
   const selectedEvent = events.find((event) => event.id === selectedEventId);
@@ -444,8 +447,15 @@ function EditorWorkspace({ initialRevision, memoryOnly }: { initialRevision: num
             {/* Tapping a glyph opens its editor in the "다듬기" mode. */}
             <StaffView score={staffScore ?? score} cursorTick={cursorTick} labelMode={labelMode}
               onSelectEvent={(id) => { setSelectedEventId(id); setMode("edit"); }}
-              rangeEventIds={rangeSelection?.eventIds} pressedEventIds={pressedIds} />
+              rangeEventIds={rangeSelection?.eventIds} pressedEventIds={pressedIds} concertPitch={concertView} />
           </div>
+          {transposing ? <div className="editor-written-pitch">
+            <WrittenPitchNote part={part} />
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, fontSize: 13 }}>
+              <input type="checkbox" checked={concertView} onChange={(event) => setConcertView(event.target.checked)} />
+              실제 소리로 보기
+            </label>
+          </div> : null}
           {notes.length === 0 ? <p className="hb-muted" style={{ margin: "8px 0 0" }}>
             아직 음이 없습니다. 입력 모드에서 건반을 누르거나 허밍을 녹음해 보세요.</p> : null}
         </section>
@@ -489,6 +499,7 @@ function EditorWorkspace({ initialRevision, memoryOnly }: { initialRevision: num
           <div id="piano-input" style={panel}>
             <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--hb-muted)" }}>
               건반을 클릭하거나 컴퓨터 키보드 A W S E D F T G Y H U J 로 입력하세요.
+              {transposing ? <span data-testid="sounding-input-note"> 건반은 실제 소리입니다.</span> : null}
             </p>
             <PianoKeyboard onPitch={addPitch} />
           </div>

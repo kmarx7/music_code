@@ -38,6 +38,8 @@ export interface ImportedPart {
   measures: ImportedMeasure[];
   timeSignatures: ImportedTimeSignature[];
   keys: ImportedKey[];
+  /** The file wrote this part for a transposing instrument (<transpose>); its notes and keys were read back at sounding pitch. */
+  readAsConcert?: boolean;
 }
 
 export interface ImportedScore {

@@ -1,6 +1,7 @@
 import type { ExportPort, ExportWriteResult } from "@/application/ports";
 import {
   assignGrandStaves, exportPartName, getInstrumentProfile, instrumentOf, measureStartTick, measureTicks, planPartNotation, usesGrandStaff,
+  writtenScore,
 } from "@/domain/score";
 import type { GrandStaffNumber, NotatableDuration, NotationFragment, Part, Score } from "@/domain/score";
 
@@ -12,6 +13,8 @@ import type { GrandStaffNumber, NotatableDuration, NotationFragment, Part, Score
  * Implementation defaults: one voice, no <accidental> (readers derive it from <alter>), part ids P1..Pn,
  * empty measures stay empty, a measure with events is filled to its end with <forward>.
  * A 25현 가야금 part is one voice on a grand staff: <staves>2</staves>, G and F clefs, and <staff> on every note.
+ * A transposing instrument's part (Phase 8 step 4) is written at its written pitch and key, with <transpose> in the
+ * first <attributes> giving the written → sounding interval, so other programs play it at the stored sound.
  */
 
 const TYPE_NAMES: Readonly<Record<NotatableDuration["base"], string>> = {
@@ -50,7 +53,16 @@ function fragmentXml(fragment: NotationFragment, tiedFrom: ReadonlySet<string>, 
 
 const forward = (ticks: number) => [`<forward><duration>${ticks}</duration></forward>`];
 
-function partXml(part: Part, measures: readonly (readonly NotationFragment[])[], tempoBpm: number | undefined): string[] {
+/** `<transpose>` lines for a part written `semitones`/`diatonicSteps` above its sound; none at sounding pitch. */
+function transposeXml(semitones: number, diatonicSteps: number): string[] {
+  if (semitones === 0 && diatonicSteps === 0) return [];
+  const octaves = Math.trunc(diatonicSteps / 7);
+  const octaveChange = octaves === 0 ? "" : `<octave-change>${-octaves}</octave-change>`;
+  return [`  <transpose><diatonic>${-(diatonicSteps - 7 * octaves)}</diatonic><chromatic>${-(semitones - 12 * octaves)}</chromatic>${octaveChange}</transpose>`];
+}
+
+function partXml(part: Part, measures: readonly (readonly NotationFragment[])[], tempoBpm: number | undefined,
+  transpose: readonly string[]): string[] {
   const tiedFrom = new Set(part.ties.map((tie) => tie.from));
   const tiedTo = new Set(part.ties.map((tie) => tie.to));
   const length = measureTicks(part.timeSignature);
@@ -67,7 +79,7 @@ function partXml(part: Part, measures: readonly (readonly NotationFragment[])[],
         ? ["  <staves>2</staves>", '  <clef number="1"><sign>G</sign><line>2</line></clef>', '  <clef number="2"><sign>F</sign><line>4</line></clef>']
         : [`  <clef>${clef}</clef>`];
       body.push("<attributes>", "  <divisions>960</divisions>", `  <key><fifths>${fifths}</fifths><mode>${mode}</mode></key>`,
-        `  <time><beats>${numerator}</beats><beat-type>${denominator}</beat-type></time>`, ...clefs, "</attributes>");
+        `  <time><beats>${numerator}</beats><beat-type>${denominator}</beat-type></time>`, ...clefs, ...transpose, "</attributes>");
       if (tempoBpm !== undefined) {
         body.push('<direction placement="above">',
           `  <direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${tempoBpm}</per-minute></metronome></direction-type>`,
@@ -87,7 +99,14 @@ function partXml(part: Part, measures: readonly (readonly NotationFragment[])[],
   return lines;
 }
 
-export function writeMusicXml(score: Readonly<Score>): ExportWriteResult {
+export function writeMusicXml(stored: Readonly<Score>): ExportWriteResult {
+  // Written pitch for the players; a part that cannot be spelled so stays at sounding pitch with no <transpose>.
+  const { score, failedPartIds } = writtenScore(stored);
+  const transposes = score.parts.map((part) => {
+    if (failedPartIds.includes(part.id)) return [];
+    const { semitones, diatonicSteps } = getInstrumentProfile(instrumentOf(part)).transposition;
+    return transposeXml(semitones, diatonicSteps);
+  });
   const plans: (readonly (readonly NotationFragment[])[])[] = [];
   for (const part of score.parts) {
     const plan = planPartNotation(part);
@@ -110,7 +129,7 @@ export function writeMusicXml(score: Readonly<Score>): ExportWriteResult {
     "  </part-list>",
   ];
   score.parts.forEach((part, p) => {
-    lines.push(`  <part id="P${p + 1}">`, ...partXml(part, plans[p], p === 0 ? score.tempoBpm : undefined).map((line) => `    ${line}`), "  </part>");
+    lines.push(`  <part id="P${p + 1}">`, ...partXml(part, plans[p], p === 0 ? score.tempoBpm : undefined, transposes[p]).map((line) => `    ${line}`), "  </part>");
   });
   lines.push("</score-partwise>", "");
   return { ok: true, data: lines.join("\n") };

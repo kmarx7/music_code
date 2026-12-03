@@ -26,6 +26,10 @@ describe("describeImportNotice", () => {
       .toBe("파일에 조표 정보가 없어 C장조로 적었습니다. 다음 단계에서 목표 조를 고를 수 있습니다");
   });
 
+  it("explains a transposed part read back at sounding pitch (Phase 8 step 4)", () => {
+    expect(describeImportNotice({ code: "TRANSPOSED_PART_READ", count: 1, measures: [] })).toBe("이조악기 파트라 실제 소리로 바꿔 읽었습니다");
+  });
+
   it("has a sentence for every code", () => {
     for (const code of IMPORT_NOTICE_CODES) {
       const text = describeImportNotice({ code, count: 1, measures: ["3"], detail: "x" });

@@ -7,7 +7,7 @@ import { analyzeScoreRange, planPartNotation, transposeScore } from "@/domain/sc
 import type { RangeRecommendation, TargetMidiRange, TransposeSpec, TuningRecommendation } from "@/domain/score";
 import { scoreStore } from "@/store/score-store";
 import { useScoreState } from "@/store/useScoreStore";
-import { StaffView } from "@/features/score-editor";
+import { StaffView, WrittenPitchNote } from "@/features/score-editor";
 import { RangeRecommendations, RangeSummary } from "./RangeRecommendations";
 import { InstrumentFitPanel } from "./InstrumentFitPanel";
 import type { AutosaveHandle, SaveStatus } from "@/features/score-library";
@@ -141,6 +141,7 @@ export function TransposeTool({ autosave, status, onOpen, labelMode = "none", tu
           {candidate.value.interval.deltaSemitones > 0 ? " 상행" : candidate.value.interval.deltaSemitones < 0 ? " 하행" : " 이동"} · {stale || unavailable ? "확정 불가" : "조옮김 가능"}</p>
         {candidate.value.score === base.session.current ? <p>현재 악보와 같은 결과입니다. 확정해도 편집 이력은 추가되지 않습니다.</p> : null}
         <div data-testid="transpose-candidate"><StaffView score={candidate.value.score} labelMode={labelMode} /></div>
+        <WrittenPitchNote part={candidate.value.score.parts[0]} testId="transpose-written-pitch" />
         {candidate.value.score.parts.length > 1 ? <p>모든 파트가 조옮겨집니다. 미리보기는 첫 파트를 표시합니다.</p> : null}
       </> : candidate ? <p role="alert" data-error-code={candidate.error.code}>{explain(candidate.error)}</p>
         : <p role="alert">지원하는 목표 조성을 선택해 주세요.</p>}
