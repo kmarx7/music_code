@@ -1016,3 +1016,10 @@ Claude Code 세션에서 사용자가 질의에 직접 답해 확정했다. 새 
 - Adapter `@/adapters/midi`: `readMidiImport(bytes): { ok: true; score: ImportedScore } | { ok: false; code: "NOT_MIDI" | "FORMAT_2" | "SMPTE" | "CORRUPT"; message }`. 파트 = 트랙×채널(채널 10 제외, `ignored.drums`에 개수), 철자는 그 시점 조표 메타, 조표 없으면 `keys: []`.
 - `readScoreFile` 결과에 `format: "musicxml" | "midi"`. `.mid`/`.midi` 또는 `MThd`로 판별.
 - Domain: `ImportedScore.ignored.drums?`. `extractMelody(..., { rhythm?: ImportRhythmRule })` — `"exact-or-grid"`(기본, MusicXML), `"grid-all-if-any-off"`(MIDI). 보고 코드 `PERFORMANCE_QUANTIZED`, `DRUMS_IGNORED`, `KEY_ASSUMED` 추가. `TEMPO_CLAMPED`는 20–400 밖일 때만.
+
+## 이조악기 악보 (2026-11-20, Phase 8 4단계)
+
+- Domain `@/domain/score`: `InstrumentProfile.transposition: { semitones; diatonicSteps; label }`(실제 소리 → 기보음). 새 `InstrumentId` 10개는 `INSTRUMENT_IDS` 끝에 덧붙임(schemaVersion 3 그대로). `isTransposingInstrument(id)`, `writtenKeySignature(key, id)`, `writtenScore(score): { score; failedPartIds }`(순수, 입력 불변, 바뀐 파트 없으면 같은 객체, 이조 없는 한 음자리표 악기는 그 음자리표로만 그림), `writtenPitchSummary(part)`. 옮긴 조가 7개 이상이면 이명동음 조. `analyzeInstrumentFit().suggestedClef`는 음자리표가 하나뿐인 악기면 그 음자리표.
+- 저장·재생·MIDI·편집 Command·음역 분석은 실제 소리 Score를 쓴다. `StaffView({ concertPitch? })`(기본 기보음, `data-pitch="written"|"sounding"`), `PrintView`(늘 기보음), `writeMusicXml`(기보음 + `<transpose>`)만 기보음을 쓴다. "실제 소리로 보기"는 편집기 UI 상태이며 Score·JSON·이력에 없다.
+- Adapter `readMusicXml`: `<transpose>`(chromatic·diatonic·octave-change·double)를 그 시점부터 실제 소리로 되돌리고 `ImportedPart.readAsConcert = true`. 보고 코드 `TRANSPOSED_PART_READ`.
+- Feature `@/features/score-editor`: `WrittenPitchNote({ part, testId? })`.

@@ -77,3 +77,22 @@
 - 프로필 값 반영 + 단위 테스트(음역·조율 경계, 누름 판정) — `tests/unit/instrument.test.ts`의 "B-1 대기" 기대값을 확인값으로 바꾼다.
 - B-3 악기에 맞추기 → B-4 조율·누름 → B-5 출력 → B-6 시작 흐름, `/new`의 "준비 중" 해제.
 - UAT-G: 같은 전문가가 출력 PDF·MusicXML을 보고 "그대로 연주 가능 / 고칠 곳"을 기록.
+
+## 6. 서양 관악기·현악기 (Phase 8 4단계, 2026-11-20 사용자 "색소폰·호른 같은 이조악기 악보도 다 되게 해줘")
+
+출처: Symphony Orchestra Library Center, "Ranges of Orchestral Instruments", https://orchestralibrary.com/reftables/rang.html (2026-11-20 읽음, 표 머리 "WRITTEN RANGE (C4=middle C)"). 표의 음역은 **기보 음역**이고, 실제 소리는 표의 이조("a whole step lower" 등)를 적용해 계산했다. 교재(문헌) 값이며 연주자 확인은 아니다(12현 산조가야금과 같은 지위). 표가 트럼펫·클라리넷·색소폰은 종류를 묶어 한 음역으로 적으므로 같은 기보 음역을 쓴다.
+
+| 악기 | 기보 음역(표) | 이조(표) | 앱 실제 소리 MIDI |
+|---|---|---|---|
+| B♭ 트럼펫 | F#3–D6 | Bb: a whole step lower | 52–84 |
+| B♭ 클라리넷 | E3–C7 | Bb: a whole step lower | 50–94 |
+| A 클라리넷 | E3–C7 | A: a minor 3rd lower | 49–93 |
+| 소프라노 색소폰 | Bb3–G6 | a whole step lower | 56–89 |
+| 알토 색소폰 | Bb3–G6 | Eb alto: a 6th lower | 49–82 |
+| 테너 색소폰 | Bb3–G6 | Bb tenor: a 9th lower | 44–77 |
+| 바리톤 색소폰 | Bb3–G6 (낮은 A 모델 제외) | 1 octave+6th lower | 37–70 |
+| F 호른 | F#2–C6 | a Perfect 5th lower | 35–77 |
+| 플루트 | C4–D7 (B 발관 제외) | 없음 | 60–98 |
+| 바이올린 | G3–A7 | 없음 | 55–105 |
+
+- 높은 끝은 연주자 수준에 따라 크게 다르다. 앱의 음역 확인은 경고·추천용이며 연주 가능을 보장하지 않는다.
