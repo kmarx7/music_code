@@ -17,4 +17,5 @@ export * from "./instrument-fit";
 export * from "./written-pitch";
 export * from "./tuning";
 export * from "./import-model";
+export * from "./import-pages";
 export * from "./melody-extract";

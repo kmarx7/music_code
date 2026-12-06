@@ -1,0 +1,9 @@
+{
+  "functions": {
+    "api/omr.py": {
+      "maxDuration": 300,
+      "memory": 3009,
+      "excludeFiles": "{node_modules,.next,tests,docs,omr/tests,omr-samples,.venv-omr}/**"
+    }
+  }
+}

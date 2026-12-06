@@ -141,3 +141,17 @@ export interface ExportPort {
   readonly mimeType: string;
   write(score: Readonly<Score>): ExportWriteResult;
 }
+
+/*
+ * Printed-score recognition (Phase 8 step 5). A page goes to the recognition server only after the user agreed
+ * on screen; the server keeps nothing. One call = one page; the signal cancels it.
+ */
+export type OmrPage =
+  | { kind: "image"; blob: Blob; name: string }
+  | { kind: "pdf"; blob: Blob; page: number; name: string };
+export type OmrRecognition = { ok: true; musicxml: string } | { ok: false; message: string };
+export type OmrPageCount = { ok: true; pages: number } | { ok: false; message: string };
+export interface OmrClient {
+  recognize(page: OmrPage, signal: AbortSignal): Promise<OmrRecognition>;
+  pdfPageCount(pdf: Blob, signal: AbortSignal): Promise<OmrPageCount>;
+}

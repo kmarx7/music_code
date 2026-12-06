@@ -37,7 +37,7 @@ test("홈의 세 가지 시작: 허밍·피아노·악보 올리기", async ({ p
   await page.getByRole("link", { name: "악보 올리기", exact: true }).click();
   await expect(page).toHaveTitle(/악보 올리기/);
   await step(page, "file");
-  await expect(flow(page)).toContainText("PDF·사진 인식은 준비 중입니다.");
+  await expect(page.getByLabel("악보 사진·PDF")).toBeVisible();
 });
 
 test("피아노 악보 → 12현 산조가야금, 음역에 맞는 조로 악보 하나 (두 번 눌러도 하나)", async ({ page }) => {

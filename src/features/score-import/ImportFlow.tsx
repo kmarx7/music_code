@@ -13,6 +13,7 @@ import { StaffView, WrittenPitchNote } from "@/features/score-editor";
 import { highlightPlayback, PlaybackControls } from "@/features/playback";
 import { takeCard, TakeStepList } from "@/features/audio-recording";
 import { describeImportNotice } from "./notices";
+import { PhotoPicker, type RecognizedPhotos } from "./PhotoPicker";
 
 export type ImportCreateInput = Omit<ImportedScoreInput, "id" | "createdAt" | "nextId">;
 
@@ -24,13 +25,18 @@ export interface ImportFlowProps {
 const STEPS = ["파일", "확인", "바꾸기", "만들기"] as const;
 const RECOMMENDATIONS_SHOWN = 5;
 type Step = "file" | "review" | "convert";
-interface Loaded { imported: ImportedScore; fileTitle: string; format: "musicxml" | "midi" }
+interface Loaded { imported: ImportedScore; fileTitle: string; format: "musicxml" | "midi" | "photo"; photos?: RecognizedPhotos["photos"] }
 /** MusicXML keeps exact rhythms; a played MIDI take is evened out as a whole (MIDI spec §3.5). */
 const rhythmFor = (format: Loaded["format"]): ImportRhythmRule => (format === "midi" ? "grid-all-if-any-off" : "exact-or-grid");
 
 const keyLabel = (key: KeySignature) =>
   KEY_SIGNATURE_OPTIONS.find((option) => option.key.mode === key.mode && option.key.fifths === key.fifths)?.label ?? "지원하지 않는 조성";
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
+/** Recognized titles are unreliable (spec §6.2), so a photo score is named by the day it was read. */
+function photoTitle(now = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `사진 악보 ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 function preview(input: ImportCreateInput): ReturnType<typeof buildImportedScore> {
   let next = 0;
@@ -52,8 +58,9 @@ function ScorePreview({ score, testId }: { score: Score; testId: string }) {
 }
 
 /**
- * "악보 올리기" (Phase 8 step 2): ① file ② what was read ③ instrument, key and title ④ create. The file is read in
- * this browser and never sent anywhere; nothing is stored before "악보 만들기", and one press makes one score.
+ * "악보 올리기" (Phase 8 step 2): ① file ② what was read ③ instrument, key and title ④ create. A MusicXML/MIDI file is
+ * read in this browser and never sent anywhere. Photos/PDF (step 5) go to the recognition server only after consent
+ * in PhotoPicker. Nothing is stored before "악보 만들기", and one press makes one score.
  */
 export function ImportFlow({ onCreate }: ImportFlowProps) {
   const [step, setStep] = useState<Step>("file");
@@ -80,6 +87,10 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
     shownStep.current = index;
     heading.current?.focus({ preventScroll: false });
   }, [index]);
+
+  // The review photos' object URLs belong to this flow: revoke them when replaced or on leaving.
+  const photoUrls = loaded?.photos;
+  useEffect(() => () => { for (const photo of photoUrls ?? []) URL.revokeObjectURL(photo.url); }, [photoUrls]);
 
   const extraction = useMemo(() => loaded ? extractMelody(loaded.imported, { partIndex, fallbackTitle: loaded.fileTitle, rhythm: rhythmFor(loaded.format) }) : null, [loaded, partIndex]);
   const melody = extraction?.ok ? extraction : null;
@@ -132,6 +143,20 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
     }
   }
 
+  function acceptRecognized(result: RecognizedPhotos) {
+    const read: Loaded = { imported: result.imported, fileTitle: photoTitle(), format: "photo", photos: result.photos };
+    const first = extractMelody(read.imported, { fallbackTitle: read.fileTitle, rhythm: rhythmFor(read.format) });
+    if (!first.ok) {
+      for (const photo of result.photos) URL.revokeObjectURL(photo.url);
+      setFileError(first.message);
+      return;
+    }
+    setFileError("");
+    setLoaded(read); setPartIndex(undefined);
+    setTitle(first.settings.title); setInstrument("piano"); setKeyId(""); setDirection("nearest"); setRecommended(null);
+    setCreateError(""); setStep("review");
+  }
+
   async function create() {
     if (!melody || !result?.ok || pending.current) return;
     const trimmed = title.trim();
@@ -164,8 +189,9 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
           </label>
           {reading ? <p role="status">파일을 읽는 중…</p> : null}
           {fileError ? <p role="alert" className="hb-alert">{fileError}</p> : null}
-          <p className="hb-muted">파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않습니다. 권리를 가진 악보만 올려 주세요.</p>
-          <p className="hb-muted">PDF·사진 인식은 준비 중입니다.</p>
+          <p className="hb-muted">이 파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않습니다. 권리를 가진 악보만 올려 주세요.</p>
+          <h2 style={{ fontSize: 15, margin: "20px 0 0" }}>종이 악보만 있다면</h2>
+          <PhotoPicker disabled={reading} onRecognized={acceptRecognized} />
         </div>
       )}
 
@@ -191,7 +217,23 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
                 {` · ${keyLabel(melody.settings.keySignature)} · ${melody.clipboard.lengthTicks / ((melody.settings.timeSignature.numerator * 4 * TICKS_PER_QUARTER) / melody.settings.timeSignature.denominator)}마디`}
                 {` · 음 ${melody.noteCount}개`}
               </p>
-              {original?.ok ? <ScorePreview score={original.score} testId="import-preview" /> : null}
+              {loaded?.format === "photo" ? (
+                <p style={{ margin: "0 0 12px" }}>사진에서 읽은 악보입니다. 손글씨가 겹친 음은 틀릴 수 있습니다. 만든 뒤 편집기에서 고쳐 주세요.</p>
+              ) : null}
+              {loaded?.photos?.length ? (
+                <div className="hb-photo-review">
+                  <p className="hb-muted" id="import-photos-label" style={{ margin: 0 }}>원본 사진 · 누르면 새 탭에서 크게 봅니다</p>
+                  <div data-testid="import-photos" className="hb-photo-strip" role="group" aria-labelledby="import-photos-label">
+                    {loaded.photos.map((photo, page) => (
+                      <a key={photo.url} href={photo.url} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- local blob: URL, next/image cannot load it */}
+                        <img src={photo.url} alt={`원본 ${page + 1}쪽 ${photo.name}`} />
+                      </a>
+                    ))}
+                  </div>
+                  <div style={{ minWidth: 0 }}>{original?.ok ? <ScorePreview score={original.score} testId="import-preview" /> : null}</div>
+                </div>
+              ) : original?.ok ? <ScorePreview score={original.score} testId="import-preview" /> : null}
               {original && !original.ok ? <p role="alert" className="hb-alert">{original.message}</p> : null}
               <div data-testid="import-notices" style={{ margin: "12px 0" }}>
                 <h2 style={{ fontSize: 15, margin: "0 0 4px" }}>가져오면서 바뀐 점</h2>

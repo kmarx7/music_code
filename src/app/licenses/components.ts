@@ -1,4 +1,10 @@
-export interface Component { name: string; packages?: readonly string[]; version: string; license: "MIT" | "Apache-2.0" | "0BSD" | "OFL-1.1" | "Gonville"; copyright: string; use: string }
+export interface Component {
+  name: string; packages?: readonly string[]; version: string;
+  license: "MIT" | "Apache-2.0" | "0BSD" | "OFL-1.1" | "Gonville" | "AGPL-3.0" | "BSD-3-Clause";
+  copyright: string; use: string;
+  /** Where the source can be had (required for server software, AGPL §13). */
+  source?: string;
+}
 
 /*
  * Software and fonts that ship to the browser (P6-06). Versions from package.json / package-lock on 2026-11-14.
@@ -19,4 +25,17 @@ export const COMPONENTS: Component[] = [
   { name: "Academico (글꼴)", version: "VexFlow 5.0.0 내장", license: "OFL-1.1", copyright: "Copyright © 2022, Steinberg Media Technologies GmbH, with Reserved Font Name \"Academico\".", use: "VexFlow에 포함된 글꼴" },
   { name: "Petaluma · Petaluma Script (글꼴)", version: "VexFlow 5.0.0 내장", license: "OFL-1.1", copyright: "Copyright © 2018, Steinberg Media Technologies GmbH, with Reserved Font Name \"Petaluma\".", use: "VexFlow에 포함된 글꼴" },
   { name: "Gonville (악보 기호 글꼴)", version: "VexFlow 5.0.0 내장", license: "Gonville", copyright: "Simon Tatham (글꼴 파일은 사용 제한 없음, 원본 코드는 © 2009 Simon Tatham)", use: "VexFlow에 포함된 글꼴" },
+];
+
+/*
+ * Software that runs on the recognition server, not in the browser (Phase 8 step 5). Versions from requirements.txt
+ * and the installed wheels on 2026-12-06. homr runs unmodified, as a separate process; if it is ever changed, the
+ * changed source must be offered here as well (AGPL-3.0 §13).
+ */
+export const SERVER_COMPONENTS: Component[] = [
+  { name: "homr", packages: ["homr"], version: "0.7.1", license: "AGPL-3.0", copyright: "Copyright (c) Christian Liebhardt and homr contributors",
+    use: "사진 악보 인식(서버). 고치지 않고 별도 프로세스로 실행", source: "https://github.com/liebharc/homr" },
+  { name: "pypdfium2 (PDFium 포함)", packages: ["pypdfium2"], version: "5.15.2 (homr 의존성)", license: "BSD-3-Clause",
+    copyright: "Copyright (c) pypdfium2-team; PDFium © The PDFium Authors (Apache-2.0 선택 가능)", use: "PDF 쪽 읽기(서버)",
+    source: "https://github.com/pypdfium2-team/pypdfium2" },
 ];

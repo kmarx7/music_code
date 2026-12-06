@@ -27,7 +27,7 @@ export const IMPORT_NOTICE_CODES = [
   "LOWER_STAFF_DROPPED", "CHORD_NOTES_DROPPED", "OVERLAP_TRUNCATED", "ROUNDED_TO_GRID", "DROPPED_ZERO_LENGTH",
   "GRACE_DROPPED", "CUE_DROPPED", "PITCH_UNSUPPORTED", "TIME_SIGNATURE_CHANGED", "KEY_CHANGED", "MODE_AS_MAJOR",
   "TEMPO_CLAMPED", "TEMPO_CHANGED", "PICKUP_PADDED", "REPEATS_IGNORED", "LYRICS_IGNORED", "DIRECTIONS_IGNORED",
-  "PERFORMANCE_QUANTIZED", "DRUMS_IGNORED", "KEY_ASSUMED", "TRANSPOSED_PART_READ",
+  "PERFORMANCE_QUANTIZED", "DRUMS_IGNORED", "KEY_ASSUMED", "TRANSPOSED_PART_READ", "EMPTY_MEASURES_REMOVED",
 ] as const;
 export type ImportNoticeCode = (typeof IMPORT_NOTICE_CODES)[number];
 
@@ -233,6 +233,7 @@ export function extractMelody(
   log.set("LYRICS_IGNORED", score.ignored.lyrics);
   log.set("DIRECTIONS_IGNORED", score.ignored.directions);
   log.set("DRUMS_IGNORED", score.ignored.drums ?? 0);
+  log.set("EMPTY_MEASURES_REMOVED", score.ignored.emptyMeasures ?? 0);
 
   if (line.length === 0) return { ok: false, code: "NO_NOTES", message: "가져올 음이 없습니다." };
   const lastEnd = line.at(-1)!.end;

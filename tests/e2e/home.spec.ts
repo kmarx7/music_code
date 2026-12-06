@@ -38,7 +38,13 @@ test("홈 첫 방문: 소개·시작 버튼·로컬 저장 안내, 최근 악보
   await expect(page.getByRole("heading", { name: "오픈소스 라이선스", exact: true })).toBeVisible();
   await expect(page).toHaveTitle("오픈소스 라이선스 · 허밍버드");
   await expect(page.locator("#ofl")).toContainText("SIL OPEN FONT LICENSE Version 1.1");
-  await expect(page.getByRole("row")).toHaveCount(15); // header + 14 components
+  const tables = page.getByRole("table");
+  await expect(tables).toHaveCount(2);
+  await expect(tables.nth(0).getByRole("row")).toHaveCount(15); // header + 14 browser components
+  await expect(tables.nth(1).getByRole("row")).toHaveCount(3); // header + homr, pypdfium2 (recognition server, Phase 8 step 5)
+  await expect(tables.nth(1)).toContainText("AGPL-3.0");
+  await expect(tables.nth(1).getByRole("link", { name: "https://github.com/liebharc/homr" })).toBeVisible();
+  await expect(page.locator("#agpl")).toContainText("GNU AFFERO GENERAL PUBLIC LICENSE");
 });
 
 test("피아노로 시작(/new): 설정을 고르고 만들기 한 번에 악보 하나, 설정이 악보에 들어가고 편집기 입력 모드의 건반으로 간다", async ({ page }) => {

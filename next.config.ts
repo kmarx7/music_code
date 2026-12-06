@@ -31,7 +31,17 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
 ];
 
+/*
+ * Photo score recognition runs as a Python function (api/omr.py) on Vercel. In local development,
+ * `OMR_DEV_URL=http://127.0.0.1:8001 npm run dev` proxies /api/omr to `python -m omr.dev_server`.
+ * The proxy is server-side, so the browser still only talks to 'self'.
+ */
+const omrDevUrl = development ? process.env.OMR_DEV_URL : undefined;
+
 const nextConfig: NextConfig = {
+  async rewrites() {
+    return omrDevUrl ? [{ source: "/api/omr", destination: `${omrDevUrl}/api/omr` }] : [];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

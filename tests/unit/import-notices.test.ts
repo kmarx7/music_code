@@ -30,6 +30,10 @@ describe("describeImportNotice", () => {
     expect(describeImportNotice({ code: "TRANSPOSED_PART_READ", count: 1, measures: [] })).toBe("이조악기 파트라 실제 소리로 바꿔 읽었습니다");
   });
 
+  it("explains removed empty measures from photo recognition", () => {
+    expect(describeImportNotice({ code: "EMPTY_MEASURES_REMOVED", count: 2, measures: [] })).toBe("빈 마디 2개를 지웠습니다(반복 기호 자리)");
+  });
+
   it("has a sentence for every code", () => {
     for (const code of IMPORT_NOTICE_CODES) {
       const text = describeImportNotice({ code, count: 1, measures: ["3"], detail: "x" });
