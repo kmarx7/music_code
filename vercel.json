@@ -3,7 +3,8 @@
     "api/omr.py": {
       "maxDuration": 300,
       "memory": 2048,
-      "excludeFiles": "{node_modules,.next,tests,docs,omr/tests,omr-samples,.venv-omr}/**"
+      "excludeFiles": "{node_modules,.next,tests,docs,omr/tests,omr-samples,.venv-omr}/**",
+      "includeFiles": "omr/models/**"
     }
   }
 }

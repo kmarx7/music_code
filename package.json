@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3010",
     "build": "next build",
+    "vercel-build": "node scripts/fetch-omr-models.mjs && next build",
     "start": "next start -p 3010",
     "typecheck": "tsc --noEmit",
     "lint": "eslint",

@@ -26,3 +26,4 @@ next-env.d.ts
 .venv-omr/
 __pycache__/
 .pytest_cache/
+omr/models/

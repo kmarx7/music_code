@@ -5,10 +5,11 @@ lives in a TemporaryDirectory that is removed before the call returns, so
 nothing the user sent stays on the server.
 
 homr keeps its models inside its own package folder and downloads them there
-when missing. On Vercel that folder is read-only, so the first call copies the
-(unmodified) package, without models, to a writable cache in /tmp, downloads
-the models there with `homr --init`, and runs homr from that copy. The cache
-holds only homr's code and models, never user files.
+when missing. On Vercel /tmp (500 MB) is too small for the packages plus the
+models, so the models are fetched at build time into omr/models and linked into
+homr's folder. If homr's folder is read-only, the (unmodified) package is
+copied, without models, to /tmp first. `homr --init` then only checks the
+models. The cache holds only homr's code and models, never user files.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ PDF_DPI = 200
 DEFAULT_TIMEOUT_S = 120
 INIT_TIMEOUT_S = 240
 CACHE_ROOT = Path(tempfile.gettempdir()) / "homr-cache"
+#: Models fetched at build time (scripts/fetch-omr-models.mjs) and shipped read-only with the function.
+BUNDLED_MODELS = Path(__file__).resolve().parent / "models"
 
 MESSAGES = {
     "BAD_TYPE": "JPG·PNG·WebP 사진이나 PDF만 읽을 수 있습니다.",
@@ -100,6 +103,20 @@ def homr_runtime(package_dir: Path, cache_root: Path, *, writable: bool | None =
     return env
 
 
+def link_bundled_models(models_dir: Path, package_dir: Path) -> int:
+    """Links each bundled model into homr's folder where homr looks for it (no copy, no download). Returns links made."""
+    if not models_dir.is_dir():
+        return 0
+    made = 0
+    for model in sorted(models_dir.glob("*/*.onnx")):
+        target = package_dir / model.parent.name / model.name
+        if target.exists() or not target.parent.is_dir():
+            continue
+        target.symlink_to(model)
+        made += 1
+    return made
+
+
 def _homr_env() -> dict[str, str]:
     import importlib.util
 
@@ -108,6 +125,8 @@ def _homr_env() -> dict[str, str]:
         raise OmrError("FAILED")
     package_dir = Path(next(iter(spec.submodule_search_locations)))
     env = homr_runtime(package_dir, CACHE_ROOT)
+    active = CACHE_ROOT / "homr" if env["PYTHONPATH"].split(os.pathsep)[0] == str(CACHE_ROOT) else package_dir
+    link_bundled_models(BUNDLED_MODELS, active)
     _ensure_models(env)
     return env
 
