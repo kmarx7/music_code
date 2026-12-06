@@ -15,11 +15,12 @@ def fake_package(root: Path) -> Path:
     return package
 
 
-def test_writable_install_runs_in_place(tmp_path):
+def test_writable_install_runs_in_place(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTHONPATH", raising=False)
     package = fake_package(tmp_path)
     env = homr_runtime(package, tmp_path / "cache", writable=True)
     assert "PYTHONPATH" not in env
-    assert not (tmp_path / "cache").exists()
+    assert not (tmp_path / "cache" / "homr").exists()
 
 
 def test_read_only_install_gets_a_copy_without_models(tmp_path):
@@ -40,3 +41,20 @@ def test_copy_is_made_once(tmp_path):
     (cache / "homr" / "downloaded.onnx").write_bytes(b"model")
     homr_runtime(package, cache, writable=False)
     assert (cache / "homr" / "downloaded.onnx").exists()
+
+
+def test_models_are_prepared_when_pythonpath_is_already_set(tmp_path, monkeypatch):
+    """Vercel sets PYTHONPATH itself; preparing homr must not mistake that for our copy (seen on Preview)."""
+    import omr.service as service
+
+    monkeypatch.setattr(service, "CACHE_ROOT", tmp_path / "cache")
+    monkeypatch.setenv("PYTHONPATH", "/var/task")
+    service._homr_env()
+    assert (tmp_path / "cache" / ".models").exists()
+
+
+def test_writable_install_keeps_the_existing_pythonpath(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", "/var/task")
+    package = fake_package(tmp_path)
+    env = homr_runtime(package, tmp_path / "cache", writable=True)
+    assert env["PYTHONPATH"] == "/var/task"

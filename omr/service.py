@@ -102,13 +102,13 @@ def _homr_env() -> dict[str, str]:
         raise OmrError("FAILED")
     package_dir = Path(next(iter(spec.submodule_search_locations)))
     env = homr_runtime(package_dir, CACHE_ROOT)
-    if "PYTHONPATH" in env:
-        _ensure_models(env)
+    _ensure_models(env)
     return env
 
 
 def _ensure_models(env: dict[str, str]) -> None:
-    """Downloads homr's models into the cache copy once per instance (homr --init)."""
+    """Downloads homr's models once per instance (homr --init), into whichever homr the env points at."""
+    CACHE_ROOT.mkdir(parents=True, exist_ok=True)
     with open(CACHE_ROOT / ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if (CACHE_ROOT / ".models").exists():
