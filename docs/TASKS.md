@@ -1662,4 +1662,7 @@
 - 배포 전 위험: homr는 첫 실행 때 모델 179 MB를 패키지 폴더에 받는다. Vercel 함수는 읽기 전용이라 빌드에 모델을 넣어야 한다. 같은 프로젝트의 Python 함수가 Next.js와 함께 배포되는지도 Preview에서 확인 전(계획 Task 5, 사용자 승인 필요).
 - 측정(로컬 Apple Silicon CPU): `twinkle.png`(3200×1120) 개발 서버 4.0초, CLI 6.7초(모델 적재 포함). 사용자 사진 쪽당 11–14초(설계 §3).
 - 검증(2026-12-06, 마지막 코드로 전체 재실행): typecheck·lint 통과, unit 91파일/1197, 구조 위반 0(141 모듈, 134파일), build, E2E 138/138 Chromium(사진 인식 9개 포함, 동의·확인 화면 axe 위반 0), 서버 pytest 6/6(실제 homr로 공개 곡 이미지 인식). 기존 `import-flow`의 "준비 중" 기대와 `home`의 라이선스 표 행 수 기대는 새 기능에 맞춰 바꾸고 서버 표 검사를 더함(기대 약화 아님). 최종 점검은 작성자 자기 검토(별도 리뷰어 없음).
-- 미검증: 실제 Vercel 배포에서 인식(모델 포함·콜드 스타트·쪽당 비용), Vercel Firewall 속도 제한·예산 알림(코드 밖 설정, 사용자 승인 필요), 실제 사진 UAT U-06, Safari·휴대폰 카메라 선택, 실제 청취.
+- 배포(2026-12-06, 사용자 "배포하고 커밋해줘"·"진행해줘"): 계정은 **Hobby**(메모리 상한 2 GB, 사용량을 넘으면 추가 요금 대신 사이트가 멈춤, 비상업 용도). 프로젝트 환경변수 `VERCEL_SUPPORT_LARGE_FUNCTIONS=1`(Preview·Production) — 인식 함수 묶음이 기본 상한 250 MB를 넘음. Vercel Firewall 규칙 "omr rate limit"(`/api/omr` IP당 600초 30회, 넘으면 429) 게시.
+- Preview(`omr-preview` 브랜치)에서 찾아 고친 것: ① 대용량 함수는 파이썬 패키지를 콜드 스타트마다 `/tmp/_vc_deps`에 설치하고 `sys.executable`은 기본 인터프리터라 하위 프로세스가 homr를 못 찾음 → `PYTHONPATH`에 `sys.path` 전달 ② Vercel이 `PYTHONPATH`를 미리 설정해 사본 여부를 잘못 판단 → 모델 준비를 항상 실행 ③ 패키지(약 380 MB)와 모델이 `/tmp` 500 MB에 함께 안 들어감(ENOSPC) → `vercel-build`(`scripts/fetch-omr-models.mjs`)가 빌드 때 CPU 모델 3개(150 MB)를 homr 릴리스에서 받아 `omr/models`(git 제외)에 두고 `includeFiles`로 함수와 함께 배포, 실행 때 homr 폴더에 링크. 서버 오류는 종류·메시지·homr stderr만 로그(사용자 데이터 없음). 서버 pytest 13/13.
+- Preview 실측(1 vCPU): 공개 곡 이미지 42/42음, 콜드 10.7초·웜 8.3초. 사용자 사진 1쪽(「출강」 1쪽, 2400px JPEG 662 KB) 25.3초, 28마디·음 203개(로컬 결과와 같은 마디 수).
+- 미검증: 운영 주소에서 화면으로 사진 올리기(U-06), 월 사용량(Hobby 포함 CPU 시간 안에서 몇 쪽인지), Safari·휴대폰 카메라 선택, 실제 청취.

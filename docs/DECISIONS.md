@@ -192,5 +192,5 @@ This file records **architectural choices**, their trade-offs and change history
 - 엔진: homr 0.7.1(AGPL-3.0)을 **고치지 않고 별도 프로세스(CLI)로** 실행한다. `--no-title`. 우리 코드는 homr를 import하지 않는다. 라이선스 화면에 이름·버전·AGPL·소스 주소.
 - 그대로인 것: 허밍·피아노·MusicXML·MIDI는 기기 안에서만. Score schemaVersion 3, Command/Undo, IndexedDB DB2 계약 변경 없음. 원본 사진은 저장하지 않는다(가져오기 화면에서만 보임). 앱 쪽 새 npm 의존성 없음.
 - 위험(유료 전환 전 해결 필요): homr FAQ에 따르면 transformer 모델 학습 데이터에 Camera-PrIMuS가 들어 있고, Hugging Face 사본은 **CC BY-NC 4.0(비상업)**이다. 데이터 라이선스가 가중치에 미치는지는 법적으로 열려 있다. 무료 제공 동안은 두고, 유료 전환(TASKS §63 미룬 기능) 전에 법률 확인 또는 상업 이용 가능한 데이터로 다시 학습한 가중치·다른 엔진으로 바꾼다.
-- 위험(배포): homr는 처음 실행 때 모델을 자기 패키지 폴더에 받는다. Vercel 함수는 읽기 전용이라 빌드에 모델이 들어가야 한다. Preview 배포에서 확인 전(TASKS §65).
+- 배포(2026-12-06): 모델은 빌드 때 받아 함수와 함께 배포하고 homr 폴더에 링크한다(`/tmp` 500 MB에 패키지와 모델이 함께 안 들어감). 대용량 함수 설정과 `/api/omr` 속도 제한(IP당 10분 30회)을 켰다. Hobby 요금제라 사용량을 넘으면 사이트 전체가 멈추고, 상업 이용 전에는 요금제도 바꿔야 한다(TASKS §65).
 - 롤백: `/import`의 사진 입구와 `api/omr.py`를 빼면 이전과 같다. 저장 데이터에 흔적이 없다.
