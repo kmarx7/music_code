@@ -1023,3 +1023,12 @@ Claude Code 세션에서 사용자가 질의에 직접 답해 확정했다. 새 
 - 저장·재생·MIDI·편집 Command·음역 분석은 실제 소리 Score를 쓴다. `StaffView({ concertPitch? })`(기본 기보음, `data-pitch="written"|"sounding"`), `PrintView`(늘 기보음), `writeMusicXml`(기보음 + `<transpose>`)만 기보음을 쓴다. "실제 소리로 보기"는 편집기 UI 상태이며 Score·JSON·이력에 없다.
 - Adapter `readMusicXml`: `<transpose>`(chromatic·diatonic·octave-change·double)를 그 시점부터 실제 소리로 되돌리고 `ImportedPart.readAsConcert = true`. 보고 코드 `TRANSPOSED_PART_READ`.
 - Feature `@/features/score-editor`: `WrittenPitchNote({ part, testId? })`.
+
+## 사진·PDF 악보 인식 (2026-12-06, Phase 8 5단계, ADR-011)
+
+- 서버 HTTP `POST /api/omr`(`api/omr.py`, Vercel Python 함수, 같은 출처): `?kind=image` 본문 JPEG/PNG/WebP → `200 {"ok":true,"musicxml"}`; `?kind=pdf-info` 본문 PDF → `{"ok":true,"pages"}`; `?kind=pdf&page=<0부터>` 본문 PDF → `{"ok":true,"musicxml"}`. 실패 `{"ok":false,"code","message"(한국어)}`: `BAD_TYPE`·`BAD_PAGE`·`BAD_KIND` 400, `TOO_LARGE`·`TOO_MANY_PIXELS`·`TOO_MANY_PAGES` 413, `NO_NOTES`·`FAILED` 422, `TIMEOUT` 504. 상한 본문 4.5 MB, PDF 4 MB·10쪽, 이미지 40 MP, 쪽당 120초. 저장 없음, 로그는 `{omr, bytes, ms, code}`만. 개발: `.venv-omr/bin/python -m omr.dev_server`(8001) + `OMR_DEV_URL=http://127.0.0.1:8001 npm run dev`(개발 모드에서만 rewrite).
+- Python `omr/service.py`: `recognize_image(data, *, timeout_s=120) -> str`, `pdf_page_count(data) -> int`, `render_pdf_page(data, page) -> bytes`(PNG 200 dpi), `OmrError(code, message)`. homr는 `homr --no-title` 별도 프로세스.
+- Domain `@/domain/score`: `joinImportedPages(pages: readonly ImportedScore[]): ImportedScore` — 음·쉼표가 하나도 없는 마디를 지우고 `ignored.emptyMeasures`에 셈, 마디 번호를 "1"부터 다시 매김, 앞 쪽 길이만큼 밀기, 직전과 같은 조·박자는 버림, 없는 파트는 빈 마디, `title: null`, 템포는 1쪽만. 보고 코드 `EMPTY_MEASURES_REMOVED`("빈 마디 n개를 지웠습니다(반복 기호 자리)").
+- Application ports: `OmrPage`, `OmrClient { recognize(page, signal); pdfPageCount(pdf, signal) }`, `OmrRecognition`, `OmrPageCount`. `recognizePage`/`recognizePages(pages, client, parse, { signal, onProgress })` → `PageResult[]`(쪽마다 차례로 하나씩, 중단 시 `AbortError`, 음 없는 쪽은 "읽은 음이 없습니다").
+- Adapter `@/adapters/omr`: `createOmrClient(fetchImpl?, base = "/api/omr")`(JSON 아닌 429/413/504 등은 한국어 한 줄, abort는 다시 던짐), `fitWithin(w, h, max = 2400)`, `shrinkPhoto(file)`(긴 변 2400px JPEG 0.85).
+- Feature `@/features/score-import`: `PhotoPicker({ onRecognized, disabled? })`(고르기·순서·빼기·10쪽·동의·진행·취소·쪽별 다시 시도/빼기), `ImportFlow`의 `Loaded.format`에 `"photo"`와 `photos`(object URL, ImportFlow가 해제).

@@ -165,6 +165,7 @@ This file records **architectural choices**, their trade-offs and change history
 | 2026-11-07 | Created baseline ADR-001–007 | Captures approved project direction; implementation details pending Phase 0 |
 | 2026-11-07 | ADR-008 Accepted — VexFlow 5.0.0 / Tone.js 15.1.22 도입 (사용자 승인) | Approved |
 | 2026-11-07 | ADR-009 Accepted — 마디 경계 분할 + `Part.ties` 명시적 연결, schemaVersion 2 (사용자 조건부 승인) | Approved |
+| 2026-12-06 | ADR-011 Accepted — 사진·PDF 인식만 동의 후 서버 전송, homr 별도 프로세스 (사용자 2026-12-04 결정) | Approved |
 
 
 ## ADR-010 — 저장 revision/OCC 및 영속 삭제 보호
@@ -182,3 +183,14 @@ This file records **architectural choices**, their trade-offs and change history
 - 한계: dirty 안내/hidden 조기 저장은 강제 종료 무손실을 보장하지 않는다. 구버전 탭은 백업 후 닫아야 업그레이드 가능하다.
 - 롤백: DB v2를 이해하는 빌드만 사용. v1 코드로 다운그레이드하거나 DB를 삭제하지 않는다.
 - 검증: 동시 CAS/삭제/abort/legacy/blocked/versionchange, 훅 상태/이탈, 실제 같은 context 두 탭 E2E.
+
+## ADR-011 — 사진·PDF 악보 인식만 동의 후 서버로 보낸다 (Phase 8 5단계)
+
+- 상태: **Accepted**, 2026-12-04 사용자 결정(인쇄 악보만, 동의 후 서버 인식 허용, 당분간 무료). 설계 `docs/superpowers/specs/2026-12-04-photo-score-recognition-design.md`, 2026-12-06 "계속 진행해줘"로 구현 시작.
+- 문제: 종이 악보밖에 없는 사람은 앱에 들어올 입구가 없다. 브라우저 안에서 쓸 만한 인식 엔진이 없다(homr 모델 179 MB, CPU 쪽당 4–14초).
+- 결정: "파일은 기기 밖으로 보내지 않는다"에 예외 하나. **사진·PDF 인식만**, 사용자가 동의 문구를 보고 "보내고 인식하기"를 누른 때만, 쪽마다 같은 출처의 `/api/omr`(Vercel Python 함수)로 보낸다. 동의는 기억하지 않고 매번 묻는다. 서버는 임시 폴더에서만 다루고 응답 전에 지운다. 로그는 종류·바이트 수·처리 시간·결과 코드만.
+- 엔진: homr 0.7.1(AGPL-3.0)을 **고치지 않고 별도 프로세스(CLI)로** 실행한다. `--no-title`. 우리 코드는 homr를 import하지 않는다. 라이선스 화면에 이름·버전·AGPL·소스 주소.
+- 그대로인 것: 허밍·피아노·MusicXML·MIDI는 기기 안에서만. Score schemaVersion 3, Command/Undo, IndexedDB DB2 계약 변경 없음. 원본 사진은 저장하지 않는다(가져오기 화면에서만 보임). 앱 쪽 새 npm 의존성 없음.
+- 위험(유료 전환 전 해결 필요): homr FAQ에 따르면 transformer 모델 학습 데이터에 Camera-PrIMuS가 들어 있고, Hugging Face 사본은 **CC BY-NC 4.0(비상업)**이다. 데이터 라이선스가 가중치에 미치는지는 법적으로 열려 있다. 무료 제공 동안은 두고, 유료 전환(TASKS §63 미룬 기능) 전에 법률 확인 또는 상업 이용 가능한 데이터로 다시 학습한 가중치·다른 엔진으로 바꾼다.
+- 위험(배포): homr는 처음 실행 때 모델을 자기 패키지 폴더에 받는다. Vercel 함수는 읽기 전용이라 빌드에 모델이 들어가야 한다. Preview 배포에서 확인 전(TASKS §65).
+- 롤백: `/import`의 사진 입구와 `api/omr.py`를 빼면 이전과 같다. 저장 데이터에 흔적이 없다.

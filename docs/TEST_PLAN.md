@@ -1795,3 +1795,11 @@ long task와 입력 지연은 두 프로브에서 같은 의미다.
 - 단위 `written-pitch.test.ts`(19: 10개 악기 기보음·기보 조, 이조 정보, 이명동음 조(B장조 → D♭장조), 단조, 저장본 불변·피아노 같은 객체, 철자 불가 파트, 한 음자리표, 테너·바리톤 높은음자리표, 음역 출처값, 화면 요약), `transposed-musicxml.test.ts`(9: 트럼펫 `<transpose>`·기보 조·기보음, 테너·바리톤 octave-change, C악기·피아노 출력 불변, 철자 불가 파트 실제 소리, MIDI 실제 소리, 외부 트럼펫·테너 파일 실제 소리로 읽기·보고, 왕복), `import-notices.test.ts` +1. 기존 악기 목록 테스트는 새 목록으로 갱신, "알 수 없는 악기" 예시는 `violin`이 실제 악기가 되어 `tuba`로 바꿈.
 - E2E `transposing-instruments.spec.ts`(2): 피아노 MusicXML → B♭ 트럼펫(③ 기보 조 문구, 편집기 기보음·`data-pitch`, 토글은 저장 안 됨·새로고침 후 꺼짐, 건반 MIDI 60 저장, MusicXML `<transpose>`·fifths 3·첫 음 A, 인쇄 악기 줄·A장조), 트럼펫 MusicXML 올리기 → 실제 소리·보고. 그림을 일부러 실제 소리로 되돌리면 첫 E2E가 실패함을 확인.
 - 미검증: 실제 연주자가 출력 악보로 연주(UAT U-05), Safari·실기기.
+
+## 사진·PDF 악보 인식 Phase 8 5단계 (2026-12-06, Claude Code)
+
+- 서버 pytest `omr/tests/test_service.py`(6): 형식 아님 `BAD_TYPE`, 40 MP 초과 `TOO_MANY_PIXELS`, 직접 그린 공개 곡 `twinkle.png`(VexFlow로 생성, `make_twinkle.mjs`) → 음 42개·첫 음 C4·fifths 0, 성공·실패 뒤 임시 폴더 `omr-*` 남지 않음, PDF 쪽 수·없는 쪽·11쪽·4 MB 초과, 핸들러 오류 코드·상태.
+- 단위 `import-pages.test.ts`(7: 두 쪽 잇기·번호·tick, 빈 마디 지우기, 같은/다른 조, 없는 파트, 제목·템포, ignored 합산, `EMPTY_MEASURES_REMOVED` 보고), `omr-client.test.ts`(9: fitWithin, 성공·서버 문구·429·413·504·연결 실패·abort·PDF 쿼리), `photo-import.test.ts`(5: 실패 쪽 유지·진행, 동시 1개, 중단 시 남은 쪽 안 보냄, 음 없는 쪽, 읽을 수 없는 결과), `import-notices.test.ts` +1, `licenses.test.ts` +1(서버 패키지 버전·라이선스·소스).
+- E2E `photo-import.spec.ts`(9, 서버는 `page.route`로 흉내): 사진 2장 순서 바꾸기 → 동의 전 요청 0 → 진행 → 원본·미리보기·안내·빈 마디 보고·제목 기본값 → 만들기(동의·확인 화면 axe 위반 0), 동의 취소, 쪽 실패 → 빼고 계속, 다시 시도, 11장 거절, 4 MB 초과 PDF, PDF는 동의 뒤 쪽 수·쪽마다, 429 문구, 인식 중 취소. `import-flow.spec.ts`의 "준비 중" 기대는 새 입구로 바꿈(기능이 생김).
+- 정확도: 사용자 실제 사진은 저작권 때문에 저장소에 넣지 않는다. 4쪽 「출강」 homr 결과를 잇는 것이 158마디(28+28+57+45)·선율 추출 통과임을 로컬에서만 확인.
+- 미검증: 실제 Vercel 배포에서 인식(모델 포함 여부·콜드 스타트·비용), 실제 사진 UAT(U-06), Safari·실기기 카메라 선택.
