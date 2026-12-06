@@ -108,3 +108,17 @@ def test_handler_maps_errors():
     status, body = api.handle("pdf-info", None, make_pdf(2))
     assert status == 200 and body == {"ok": True, "pages": 2}
     json.dumps(body)
+
+
+def test_handler_logs_unexpected_errors_without_user_data(capsys, monkeypatch):
+    api = load_api()
+
+    def boom(data):
+        raise RuntimeError("cannot open /var/task/homr")
+
+    monkeypatch.setattr(api, "recognize_image", boom)
+    status, body = api.handle("image", None, b"\x89PNG secret-bytes")
+    assert status == 422 and body["code"] == "FAILED"
+    logged = capsys.readouterr().err
+    assert "RuntimeError" in logged and "/var/task/homr" in logged
+    assert "secret-bytes" not in logged

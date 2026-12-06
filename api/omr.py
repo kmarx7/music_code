@@ -59,9 +59,17 @@ def handle(kind: str | None, page: str | None, body: bytes) -> tuple[int, dict]:
             return 200, {"ok": True, "musicxml": recognize_image(png)}
         return _fail("BAD_KIND", "알 수 없는 요청입니다.")
     except OmrError as err:
+        if err.detail:
+            _log_error(err.code, err.detail)
         return _fail(err.code, err.message)
-    except Exception:
+    except Exception as exc:
+        _log_error(type(exc).__name__, str(exc))
         return _fail("FAILED", "악보를 읽지 못했습니다. 다시 시도해 주세요.")
+
+
+def _log_error(kind: str, detail: str) -> None:
+    """Server-side diagnostics only: error type and message (paths, homr's stderr), never the user's bytes."""
+    print(json.dumps({"omr_error": kind, "detail": detail[-600:]}, ensure_ascii=False), file=sys.stderr, flush=True)
 
 
 class handler(BaseHTTPRequestHandler):  # noqa: N801 (Vercel looks up this name)

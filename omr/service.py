@@ -43,10 +43,12 @@ MESSAGES = {
 
 
 class OmrError(Exception):
-    def __init__(self, code: str, message: str | None = None):
+    def __init__(self, code: str, message: str | None = None, detail: str = ""):
         super().__init__(message or MESSAGES[code])
         self.code = code
         self.message = message or MESSAGES[code]
+        #: Diagnostics for the server log (homr's stderr, paths); never shown to the user, never user data.
+        self.detail = detail
 
 
 def sniff(data: bytes) -> str | None:
@@ -115,12 +117,14 @@ def _ensure_models(env: dict[str, str]) -> None:
             subprocess.run(
                 [sys.executable, "-m", "homr.main", "--init", "--no-title"],
                 cwd=CACHE_ROOT, env=env, timeout=INIT_TIMEOUT_S, check=True,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
             )
         except subprocess.TimeoutExpired as exc:
-            raise OmrError("TIMEOUT") from exc
-        except (subprocess.CalledProcessError, OSError) as exc:
-            raise OmrError("FAILED") from exc
+            raise OmrError("TIMEOUT", detail="homr --init timed out") from exc
+        except subprocess.CalledProcessError as exc:
+            raise OmrError("FAILED", detail=f"homr --init: {exc.stderr or ''}") from exc
+        except OSError as exc:
+            raise OmrError("FAILED", detail=f"homr --init: {exc}") from exc
         (CACHE_ROOT / ".models").write_text("ok")
 
 
@@ -141,12 +145,15 @@ def recognize_image(data: bytes, *, timeout_s: float = DEFAULT_TIMEOUT_S) -> str
                 timeout=timeout_s,
                 check=True,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
             )
         except subprocess.TimeoutExpired as exc:
-            raise OmrError("TIMEOUT") from exc
-        except (subprocess.CalledProcessError, OSError) as exc:
-            raise OmrError("FAILED") from exc
+            raise OmrError("TIMEOUT", detail="homr timed out") from exc
+        except subprocess.CalledProcessError as exc:
+            raise OmrError("FAILED", detail=f"homr: {exc.stderr or ''}") from exc
+        except OSError as exc:
+            raise OmrError("FAILED", detail=f"homr: {exc}") from exc
         result = image.with_suffix(".musicxml")
         if not result.exists():
             raise OmrError("FAILED")
