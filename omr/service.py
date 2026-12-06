@@ -76,11 +76,17 @@ def _check_pixels(data: bytes) -> None:
 
 
 def homr_runtime(package_dir: Path, cache_root: Path, *, writable: bool | None = None) -> dict[str, str]:
-    """Environment for `python -m homr.main`: in place if homr's folder is writable, else from a copy in cache_root."""
+    """Environment for `python -m homr.main`: in place if homr's folder is writable, else from a copy in cache_root.
+
+    PYTHONPATH always carries this process's sys.path, so the child finds the same packages.
+    """
     if writable is None:
         writable = os.access(package_dir, os.W_OK)
     env = dict(os.environ)
+    # The child gets this process's import path: on Vercel the packages are added to sys.path at runtime.
+    import_path = [entry for entry in sys.path if entry]
     if writable:
+        env["PYTHONPATH"] = os.pathsep.join(import_path)
         return env
     copy = cache_root / "homr"
     cache_root.mkdir(parents=True, exist_ok=True)
@@ -90,7 +96,7 @@ def homr_runtime(package_dir: Path, cache_root: Path, *, writable: bool | None =
             shutil.rmtree(copy, ignore_errors=True)
             shutil.copytree(package_dir, copy, ignore=shutil.ignore_patterns("*.onnx", "*.zip", "__pycache__"))
             (cache_root / ".copied").write_text("ok")
-    env["PYTHONPATH"] = os.pathsep.join([str(cache_root), *[p for p in sys.path if p]])
+    env["PYTHONPATH"] = os.pathsep.join([str(cache_root), *import_path])
     return env
 
 

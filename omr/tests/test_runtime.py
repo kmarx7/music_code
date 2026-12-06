@@ -15,11 +15,14 @@ def fake_package(root: Path) -> Path:
     return package
 
 
-def test_writable_install_runs_in_place(tmp_path, monkeypatch):
-    monkeypatch.delenv("PYTHONPATH", raising=False)
+def test_writable_install_runs_in_place_with_this_processs_import_path(tmp_path, monkeypatch):
+    """The child must find the packages this process found (Vercel adds /tmp/_vc_deps to sys.path at runtime)."""
+    import sys
+
+    monkeypatch.setattr(sys, "path", ["", "/tmp/_vc_deps/lib/python3.12/site-packages", "/var/task"])
     package = fake_package(tmp_path)
     env = homr_runtime(package, tmp_path / "cache", writable=True)
-    assert "PYTHONPATH" not in env
+    assert env["PYTHONPATH"].split(":") == ["/tmp/_vc_deps/lib/python3.12/site-packages", "/var/task"]
     assert not (tmp_path / "cache" / "homr").exists()
 
 
@@ -51,10 +54,3 @@ def test_models_are_prepared_when_pythonpath_is_already_set(tmp_path, monkeypatc
     monkeypatch.setenv("PYTHONPATH", "/var/task")
     service._homr_env()
     assert (tmp_path / "cache" / ".models").exists()
-
-
-def test_writable_install_keeps_the_existing_pythonpath(tmp_path, monkeypatch):
-    monkeypatch.setenv("PYTHONPATH", "/var/task")
-    package = fake_package(tmp_path)
-    env = homr_runtime(package, tmp_path / "cache", writable=True)
-    assert env["PYTHONPATH"] == "/var/task"
