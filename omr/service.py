@@ -3,11 +3,20 @@
 homr (AGPL-3.0) is run as a separate process, never imported. Every file
 lives in a TemporaryDirectory that is removed before the call returns, so
 nothing the user sent stays on the server.
+
+homr keeps its models inside its own package folder and downloads them there
+when missing. On Vercel that folder is read-only, so the first call copies the
+(unmodified) package, without models, to a writable cache in /tmp, downloads
+the models there with `homr --init`, and runs homr from that copy. The cache
+holds only homr's code and models, never user files.
 """
 
 from __future__ import annotations
 
+import fcntl
 import io
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +27,8 @@ MAX_PDF_BYTES = 4 * 1024 * 1024
 MAX_PDF_PAGES = 10
 PDF_DPI = 200
 DEFAULT_TIMEOUT_S = 120
+INIT_TIMEOUT_S = 240
+CACHE_ROOT = Path(tempfile.gettempdir()) / "homr-cache"
 
 MESSAGES = {
     "BAD_TYPE": "JPG·PNG·WebP 사진이나 PDF만 읽을 수 있습니다.",
@@ -62,8 +73,55 @@ def _check_pixels(data: bytes) -> None:
         raise OmrError("TOO_MANY_PIXELS")
 
 
-def _homr_bin() -> str:
-    return str(Path(sys.executable).with_name("homr"))
+def homr_runtime(package_dir: Path, cache_root: Path, *, writable: bool | None = None) -> dict[str, str]:
+    """Environment for `python -m homr.main`: in place if homr's folder is writable, else from a copy in cache_root."""
+    if writable is None:
+        writable = os.access(package_dir, os.W_OK)
+    env = dict(os.environ)
+    if writable:
+        return env
+    copy = cache_root / "homr"
+    cache_root.mkdir(parents=True, exist_ok=True)
+    with open(cache_root / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not (cache_root / ".copied").exists():
+            shutil.rmtree(copy, ignore_errors=True)
+            shutil.copytree(package_dir, copy, ignore=shutil.ignore_patterns("*.onnx", "*.zip", "__pycache__"))
+            (cache_root / ".copied").write_text("ok")
+    env["PYTHONPATH"] = os.pathsep.join([str(cache_root), *[p for p in sys.path if p]])
+    return env
+
+
+def _homr_env() -> dict[str, str]:
+    import importlib.util
+
+    spec = importlib.util.find_spec("homr")
+    if spec is None or not spec.submodule_search_locations:
+        raise OmrError("FAILED")
+    package_dir = Path(next(iter(spec.submodule_search_locations)))
+    env = homr_runtime(package_dir, CACHE_ROOT)
+    if "PYTHONPATH" in env:
+        _ensure_models(env)
+    return env
+
+
+def _ensure_models(env: dict[str, str]) -> None:
+    """Downloads homr's models into the cache copy once per instance (homr --init)."""
+    with open(CACHE_ROOT / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (CACHE_ROOT / ".models").exists():
+            return
+        try:
+            subprocess.run(
+                [sys.executable, "-m", "homr.main", "--init", "--no-title"],
+                cwd=CACHE_ROOT, env=env, timeout=INIT_TIMEOUT_S, check=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise OmrError("TIMEOUT") from exc
+        except (subprocess.CalledProcessError, OSError) as exc:
+            raise OmrError("FAILED") from exc
+        (CACHE_ROOT / ".models").write_text("ok")
 
 
 def recognize_image(data: bytes, *, timeout_s: float = DEFAULT_TIMEOUT_S) -> str:
@@ -74,10 +132,12 @@ def recognize_image(data: bytes, *, timeout_s: float = DEFAULT_TIMEOUT_S) -> str
     with tempfile.TemporaryDirectory(prefix="omr-") as tmp:
         image = Path(tmp) / f"page.{ 'jpg' if kind == 'jpeg' else kind }"
         image.write_bytes(data)
+        env = _homr_env()
         try:
             subprocess.run(
-                [_homr_bin(), "--no-title", str(image)],
+                [sys.executable, "-m", "homr.main", "--no-title", str(image)],
                 cwd=tmp,
+                env=env,
                 timeout=timeout_s,
                 check=True,
                 stdout=subprocess.DEVNULL,
