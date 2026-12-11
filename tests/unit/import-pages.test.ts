@@ -77,3 +77,109 @@ describe("joinImportedPages", () => {
     expect(result.notices.find((n) => n.code === "EMPTY_MEASURES_REMOVED")?.count).toBe(1);
   });
 });
+
+/*
+ * The recognizer writes "<bar length>/4" when a page prints no time signature (homr music_xml_generator), so a
+ * 12/8 piece comes back as 6/4 on every page but its first.
+ */
+describe("joinImportedPages: time signatures the recognizer had to guess", () => {
+  const Q = 960;
+  const LONG_BAR = 6 * Q;
+  function paged(time: [number, number], bars: number[][]): ImportedScore {
+    const measures = bars.map((_, index) => ({ number: String(index + 1), startTick: index * LONG_BAR, lengthTicks: LONG_BAR, implicit: false }));
+    const notes = bars.flatMap((bar, index) => {
+      let tick = index * LONG_BAR;
+      return bar.map((quarters) => {
+        const note = { measureNumber: String(index + 1), startTick: tick, durationTicks: quarters * Q, pitch: { step: "B" as const, alter: 0, octave: 4 },
+          staff: 1, voice: "1", chord: false, grace: false, cue: false, tieStart: false, tieStop: false };
+        tick += quarters * Q;
+        return note;
+      });
+    });
+    return { title: null, tempos: [], ignored: { repeats: 0, lyrics: 0, directions: 0 },
+      parts: [{ id: "P1", name: "", staves: 1, notes, measures, keys: [], timeSignatures: [{ tick: 0, numerator: time[0], denominator: time[1] }] }] };
+  }
+  const times = (score: ImportedScore) => score.parts[0]!.timeSignatures.map((time) => [time.tick, time.numerator, time.denominator]);
+  const threes = [[1.5, 1, 0.5, 1.5, 1.5], [0.5, 0.5, 0.5, 1.5, 1, 0.5, 1.5], [1, 0.5, 1.5, 1.5, 1.5]];
+  const twos = [[1, 1, 1, 1, 1, 1], [0.5, 0.5, 1, 1, 1, 2], [1, 1, 1, 1, 0.5, 0.5, 1]];
+
+  it("a later page with the same bar length goes on in the time signature in force", () => {
+    expect(times(joinImportedPages([paged([12, 8], threes), paged([6, 4], twos)]))).toEqual([[0, 12, 8]]);
+  });
+  it("a later page with another bar length keeps its change", () => {
+    const other = paged([4, 4], twos);
+    expect(times(joinImportedPages([paged([12, 8], threes), other]))).toEqual([[0, 12, 8], [3 * LONG_BAR, 4, 4]]);
+  });
+  it("6/4 whose notes fall in dotted quarters is read as 12/8; real 6/4 stays", () => {
+    expect(times(joinImportedPages([paged([6, 4], threes)]))).toEqual([[0, 12, 8]]);
+    expect(times(joinImportedPages([paged([6, 4], twos)]))).toEqual([[0, 6, 4]]);
+  });
+});
+
+describe("joinImportedPages: a bar the recognizer read too long or too short must not move the rest", () => {
+  const Q = 960;
+  type Item = [quarters: number, rest?: "rest", staff?: number];
+  /** 4/4 page; a measure's length is what was read in it, as readMusicXml gives it. */
+  function page(bars: Item[][]): ImportedScore {
+    let start = 0;
+    const measures: ImportedScore["parts"][0]["measures"] = [];
+    const notes: ImportedScore["parts"][0]["notes"] = [];
+    bars.forEach((bar, index) => {
+      const ticks: Record<number, number> = {};
+      for (const [quarters, rest, staff = 1] of bar) {
+        const at = ticks[staff] ?? 0;
+        notes.push({ measureNumber: String(index + 1), startTick: start + at, durationTicks: quarters * Q,
+          pitch: rest ? null : { step: "B", alter: 0, octave: 4 }, staff, voice: "1", chord: false, grace: false, cue: false, tieStart: false, tieStop: false });
+        ticks[staff] = at + quarters * Q;
+      }
+      const used = Math.max(...Object.values(ticks));
+      const lengthTicks = index === 0 ? used : Math.max(used, 4 * Q);
+      measures.push({ number: String(index + 1), startTick: start, lengthTicks, implicit: false });
+      start += lengthTicks;
+    });
+    return { title: null, tempos: [], ignored: { repeats: 0, lyrics: 0, directions: 0 },
+      parts: [{ id: "P1", name: "", staves: 1, notes, measures, keys: [], timeSignatures: [{ tick: 0, numerator: 4, denominator: 4 }] }] };
+  }
+  const full: Item[] = [[1], [1], [1], [1]];
+  const starts = (score: ImportedScore, bar: string, staff = 1) => score.parts[0]!.notes
+    .filter((note) => note.pitch && note.measureNumber === bar && note.staff === staff).map((note) => note.startTick / Q);
+
+  it("takes the excess out of the rests, so no note is lost and the next bar starts on its line", () => {
+    const joined = joinImportedPages([page([full, [[1], [1, "rest"], [0.25], [1, "rest"], [0.75, "rest"], [0.25]], full])]);
+    expect(joined.parts[0]!.measures.map((measure) => measure.startTick / Q)).toEqual([0, 4, 8]);
+    expect(starts(joined, "2")).toEqual([4, 6, 7.75]);
+    expect(starts(joined, "3")).toEqual([8, 9, 10, 11]);
+    expect(joined.fixedMeasures).toEqual(["2"]);
+  });
+  it("without rests it cuts at the bar line; the other staff is untouched", () => {
+    const joined = joinImportedPages([page([full, [[1], [1], [1], [1.5], ...[1, 1, 1, 1].map((q): Item => [q, undefined, 2])], full])]);
+    const fourth = joined.parts[0]!.notes.filter((note) => note.measureNumber === "2" && note.staff === 1).at(-1)!;
+    expect(fourth.durationTicks / Q).toBe(1);
+    expect(starts(joined, "2", 2)).toEqual([4, 5, 6, 7]);
+    expect(starts(joined, "3")[0]).toBe(8);
+  });
+  it("a first bar short by less than a beat is a misread, not a pickup; a real pickup stays short", () => {
+    const misread = joinImportedPages([page([[[1], [1], [1], [0.75]], full])]);
+    expect(misread.parts[0]!.measures[0]!.lengthTicks / Q).toBe(4);
+    expect(starts(misread, "1")).toEqual([0, 1, 2, 3]);
+    expect(misread.fixedMeasures).toEqual(["1"]);
+    const pickup = joinImportedPages([page([[[1]], full])]);
+    expect(pickup.parts[0]!.measures[0]!.lengthTicks / Q).toBe(1);
+    expect(pickup.fixedMeasures).toBeUndefined();
+  });
+  it("a short first bar of a later page is filled up", () => {
+    const joined = joinImportedPages([page([full]), page([[[1], [1]], full])]);
+    expect(joined.parts[0]!.measures.map((measure) => measure.startTick / Q)).toEqual([0, 4, 8]);
+    expect(joined.fixedMeasures).toEqual(["2"]);
+  });
+  it("leaves the bars alone when most are too long: then the time signature is what was misread", () => {
+    const long: Item[] = [[1], [1], [1], [1], [1]];
+    const joined = joinImportedPages([page([long, long, long])]);
+    expect(joined.parts[0]!.measures.map((measure) => measure.startTick / Q)).toEqual([0, 5, 10]);
+    expect(joined.fixedMeasures).toBeUndefined();
+  });
+  it("is reported with the measure numbers", () => {
+    const melody = extractMelody(joinImportedPages([page([full, [[1], [1], [1], [1.5]], full])]));
+    expect(melody.ok && melody.notices.find((notice) => notice.code === "MEASURE_LENGTH_FIXED")).toMatchObject({ measures: ["2"] });
+  });
+});

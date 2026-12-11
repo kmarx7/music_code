@@ -43,7 +43,10 @@ function hasNestedScoreShape(score: Score): boolean {
         typeof part.name !== "string" || typeof part.clef !== "string" ||
         !isRecord(part.timeSignature) || !isRecord(part.keySignature) ||
         !Array.isArray(part.measures) || !Array.isArray(part.ties) ||
-        (part.instrument !== undefined && typeof part.instrument !== "string")) return false;
+        (part.instrument !== undefined && typeof part.instrument !== "string") ||
+        (part.staffLayout !== undefined && part.staffLayout !== "single") ||
+        (part.slurs !== undefined && !(Array.isArray(part.slurs) && part.slurs.every((slur: unknown) => isRecord(slur) &&
+          typeof slur.from === "string" && typeof slur.to === "string")))) return false;
     const time = part.timeSignature;
     const key = part.keySignature;
     return typeof time.numerator === "number" && typeof time.denominator === "number" &&
@@ -53,8 +56,14 @@ function hasNestedScoreShape(score: Score): boolean {
         typeof tie.from === "string" && typeof tie.to === "string") &&
       part.measures.every((measure: unknown) => isRecord(measure) &&
         typeof measure.id === "string" && typeof measure.index === "number" &&
+        (measure.newSystem === undefined || measure.newSystem === true) &&
         Array.isArray(measure.events) && measure.events.every(hasEventShape));
   });
+}
+
+function hasPitchShape(pitch: unknown): boolean {
+  return isRecord(pitch) && typeof pitch.midi === "number" && typeof pitch.step === "string" &&
+    typeof pitch.alter === "number" && typeof pitch.octave === "number";
 }
 
 function hasEventShape(event: unknown): boolean {
@@ -62,9 +71,10 @@ function hasEventShape(event: unknown): boolean {
       typeof event.startTick !== "number" || typeof event.durationTicks !== "number") return false;
   if (event.kind === "rest") return true;
   if (event.kind !== "note" || !isRecord(event.pitch) || typeof event.velocity !== "number") return false;
-  const pitch = event.pitch;
-  if (typeof pitch.midi !== "number" || typeof pitch.step !== "string" ||
-      typeof pitch.alter !== "number" || typeof pitch.octave !== "number") return false;
+  if (!hasPitchShape(event.pitch)) return false;
+  if (event.graces !== undefined && !(isRecord(event.graces) && typeof event.graces.slur === "boolean" &&
+      Array.isArray(event.graces.pitches) && event.graces.pitches.every(hasPitchShape))) return false;
+  if (event.marks !== undefined && !(Array.isArray(event.marks) && event.marks.every((mark) => typeof mark === "string"))) return false;
   if (event.provenance !== undefined) {
     const provenance = event.provenance;
     if (!isRecord(provenance) || typeof provenance.source !== "string" ||
@@ -78,6 +88,7 @@ function hasEventShape(event: unknown): boolean {
 /**
  * v1 → v2: 각 part에 `ties: []`를 추가한다.
  * v1에는 연결 정보가 존재하지 않으므로 빈 배열이 정보 손실 없는 정확한 변환이다(ADR-009).
+ * v3 → v4: 새 필드가 모두 선택이라 번호만 올린다(없음 = 꾸밈음·이음줄·원본 줄 배치 없음).
  * v2 → v3: 각 part에 `instrument: "piano"`를 넣는다. v2까지는 피아노 악보뿐이었다(Phase 7 결정 6).
  */
 function migrateToCurrentVersion(

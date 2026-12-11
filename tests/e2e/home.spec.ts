@@ -130,3 +130,14 @@ test("홈 최근 악보: 최근 수정한 3개를 보여 주고 열 수 있으�
   await page.getByRole("link", { name: "모든 악보 보기", exact: false }).click();
   await expect(page.getByRole("heading", { name: "악보함", exact: true })).toBeVisible();
 });
+
+test("로고는 모든 시작 화면과 악보함에 있고 누르면 홈으로 간다", async ({ page }) => {
+  for (const path of ["/import", "/record", "/new", "/library", "/licenses"]) {
+    await page.goto(path);
+    const logo = page.getByRole("link", { name: "허밍버드", exact: true });
+    await expect.poll(() => logo.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await logo.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("brand")).toBeVisible();
+  }
+});

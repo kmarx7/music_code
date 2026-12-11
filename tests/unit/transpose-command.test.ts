@@ -40,7 +40,7 @@ describe("TransposeScore command", () => {
     expect(run).toHaveBeenCalledExactlyOnceWith(source, spec);
     expect(changed).toEqual({ ...expected.value.score, updatedAt: timestamp });
     expect(changed.parts[0].keySignature).toEqual(key(name)); expect(validateScore(changed)).toEqual([]);
-    expect(changed.schemaVersion).toBe(3); expect(source.updatedAt).not.toBe(timestamp);
+    expect(changed.schemaVersion).toBe(4); expect(source.updatedAt).not.toBe(timestamp);
   });
   it.each(["nearest", "up", "down"] as const)("forwards the approved direction %s unchanged", (direction) => {
     const source = fourNoteScore(); const spec: engine.TransposeSpec = { kind: "targetKey", targetKey: key("B"), direction };

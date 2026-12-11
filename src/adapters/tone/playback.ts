@@ -1,5 +1,5 @@
 import {
-  DEFAULT_PRACTICE_RATE, isValidPracticeRate, mergeTiedNotes, playbackEndTick, playbackLoopIssue,
+  DEFAULT_PRACTICE_RATE, isValidPracticeRate, performedNotes, playbackEndTick, playbackLoopIssue,
   playbackLoopTick, playbackPositionAt, playbackSecondsPerTick, scoreLengthTicks, TICKS_PER_QUARTER,
 } from "@/domain/score";
 import type { PlaybackLoop, PlaybackPosition, Score } from "@/domain/score";
@@ -55,7 +55,7 @@ export async function playScore(
   const Tone = await import("tone");
   await Tone.start();
   const part = score.parts[0];
-  const notes = part ? mergeTiedNotes(part) : [];
+  const notes = part ? performedNotes(part) : [];
   const tiedHeads = new Set(part?.ties.map((tie) => tie.from));
   const endTick = playbackEndTick(score);
   let state: PlaybackState = "stopped";

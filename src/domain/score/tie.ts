@@ -186,6 +186,9 @@ export interface SplitNoteSpec {
   durationTicks: number;
   velocity?: number;
   provenance?: NoteEvent["provenance"];
+  /** Stays with the first segment: the attack. */
+  graces?: NoteEvent["graces"];
+  marks?: NoteEvent["marks"];
 }
 
 /**
@@ -231,7 +234,7 @@ export function splitNoteIntoMeasures(
     const id = index === 0 ? spec.id : `${spec.id}:tie${index}`;
     segments.push({
       measureId: measure.id,
-      event: createNoteEvent({
+      event: { ...createNoteEvent({
         id,
         step: spec.pitch.step,
         alter: spec.pitch.alter,
@@ -240,7 +243,7 @@ export function splitNoteIntoMeasures(
         durationTicks: chunk.ticks,
         velocity: spec.velocity,
         provenance: spec.provenance,
-      }),
+      }), ...(index === 0 && spec.graces ? { graces: spec.graces } : {}), ...(index === 0 && spec.marks ? { marks: spec.marks } : {}) },
     });
 
     if (previousId !== null) ties.push({ from: previousId, to: id });

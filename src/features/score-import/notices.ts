@@ -32,6 +32,8 @@ const SENTENCES: Readonly<Record<ImportNoticeCode, (notice: ImportNotice) => str
   KEY_ASSUMED: () => "파일에 조표 정보가 없어 C장조로 적었습니다. 다음 단계에서 목표 조를 고를 수 있습니다",
   TRANSPOSED_PART_READ: () => "이조악기 파트라 실제 소리로 바꿔 읽었습니다",
   EMPTY_MEASURES_REMOVED: (n) => `빈 마디 ${n.count}개를 지웠습니다(반복 기호 자리)`,
+  MEASURE_LENGTH_FIXED: (n) => `길이가 박자와 맞지 않게 읽힌 마디 ${n.count}개를 박자에 맞췄습니다${where(n.measures)}. 원본과 비교해 주세요`,
+  SLUR_DROPPED: (n) => `이음줄 ${n.count}개는 짝이 되는 음을 찾지 못해 뺐습니다${where(n.measures)}`,
 };
 
 /** One Korean line per notice (Phase 8 step 2): what the import changed or left out, and where. */

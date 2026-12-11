@@ -5,7 +5,7 @@ import { buildImportedScore, type ImportedScoreInput } from "@/application";
 import { parseXmlText } from "@/adapters/musicxml";
 import { readScoreFile } from "@/adapters/file-import";
 import {
-  analyzeInstrumentFit, extractMelody, getInstrumentProfile, recommendTranspositions, selectableInstruments, TICKS_PER_QUARTER,
+  analyzeInstrumentFit, asGayageumMarks, extractMelody, getInstrumentProfile, recommendTranspositions, selectableInstruments, TICKS_PER_QUARTER,
 } from "@/domain/score";
 import type { ImportedScore, ImportRhythmRule, InstrumentId, KeySignature, PlaybackPosition, Score, TransposeSpec } from "@/domain/score";
 import { KEY_SIGNATURE_OPTIONS, type TransposeDirection } from "@/domain/music-theory";
@@ -29,6 +29,10 @@ interface Loaded { imported: ImportedScore; fileTitle: string; format: "musicxml
 /** MusicXML keeps exact rhythms; a played MIDI take is evened out as a whole (MIDI spec §3.5). */
 const rhythmFor = (format: Loaded["format"]): ImportRhythmRule => (format === "midi" ? "grid-all-if-any-off" : "exact-or-grid");
 
+/** A photo is laid out as its original: printed rests and line breaks stay. Files keep the app's own layout. */
+const extractLoaded = (loaded: Loaded, partIndex?: number) =>
+  extractMelody(loaded.imported, { partIndex, fallbackTitle: loaded.fileTitle, rhythm: rhythmFor(loaded.format), asWritten: loaded.format === "photo" });
+
 const keyLabel = (key: KeySignature) =>
   KEY_SIGNATURE_OPTIONS.find((option) => option.key.mode === key.mode && option.key.fifths === key.fifths)?.label ?? "지원하지 않는 조성";
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
@@ -51,7 +55,7 @@ function ScorePreview({ score, testId }: { score: Score; testId: string }) {
   }, []);
   return (
     <>
-      <div ref={root} data-testid={testId} style={{ ...takeCard, overflowX: "auto" }}><StaffView score={score} /></div>
+      <div ref={root} data-testid={testId} style={{ ...takeCard, overflowX: "auto" }}><StaffView score={score} fitWidth /></div>
       <PlaybackControls score={score} onPosition={show} />
     </>
   );
@@ -74,6 +78,8 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
   const [keyId, setKeyId] = useState("");
   const [direction, setDirection] = useState<TransposeDirection>("nearest");
   const [recommended, setRecommended] = useState<TransposeSpec | null>(null);
+  const [singleStaff, setSingleStaff] = useState(false);
+  const [gayageumMarks, setGayageumMarks] = useState(true);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const pending = useRef(false);
@@ -92,15 +98,26 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
   const photoUrls = loaded?.photos;
   useEffect(() => () => { for (const photo of photoUrls ?? []) URL.revokeObjectURL(photo.url); }, [photoUrls]);
 
-  const extraction = useMemo(() => loaded ? extractMelody(loaded.imported, { partIndex, fallbackTitle: loaded.fileTitle, rhythm: rhythmFor(loaded.format) }) : null, [loaded, partIndex]);
+  const extraction = useMemo(() => loaded ? extractLoaded(loaded, partIndex) : null, [loaded, partIndex]);
   const melody = extraction?.ok ? extraction : null;
   // From the file itself, so the picker stays when the chosen part cannot be used.
   const partChoices = useMemo(() => loaded ? loaded.imported.parts.map((part, index) => ({
     index, name: part.name, noteCount: part.notes.filter((note) => note.pitch !== null && !note.grace && !note.cue).length,
   })) : [], [loaded]);
 
-  const original = useMemo(() => melody
-    ? preview({ settings: melody.settings, clipboard: melody.clipboard, instrument: "piano", transpose: null }) : null, [melody]);
+  const photo = loaded?.format === "photo";
+  const source = useMemo(() => melody ? { settings: melody.settings, clipboard: melody.clipboard,
+    ...(photo ? { systemStarts: melody.systemStarts } : {}) } : null, [melody, photo]);
+  const profile = getInstrumentProfile(instrument);
+  const canBeSingle = Boolean(profile.grandStaff && melody?.singleStaff);
+  const oneStaff = canBeSingle && singleStaff;
+
+  // A photo of a gayageum score: the recognizer reads gayageum marks as Western ones; leave places to choose them.
+  const forGayageum = photo && instrument.startsWith("gayageum");
+  const target = useMemo(() => (source && forGayageum && gayageumMarks ? { ...source, clipboard: asGayageumMarks(source.clipboard) } : source),
+    [source, forGayageum, gayageumMarks]);
+
+  const original = useMemo(() => source ? preview({ ...source, instrument: "piano", transpose: null }) : null, [source]);
 
   const keyOptions = useMemo(() => melody
     ? KEY_SIGNATURE_OPTIONS.filter((option) => option.key.mode === melody.settings.keySignature.mode) : [], [melody]);
@@ -110,10 +127,9 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
     return option ? { kind: "targetKey", targetKey: option.key, direction } : null;
   }, [recommended, keyOptions, keyId, direction]);
 
-  const base = useMemo(() => melody
-    ? preview({ settings: melody.settings, clipboard: melody.clipboard, instrument, transpose: null }) : null, [melody, instrument]);
-  const result = useMemo(() => melody
-    ? preview({ settings: melody.settings, clipboard: melody.clipboard, instrument, transpose }) : null, [melody, instrument, transpose]);
+  const base = useMemo(() => source ? preview({ ...source, instrument, transpose: null }) : null, [source, instrument]);
+  const result = useMemo(() => target
+    ? preview({ ...target, instrument, transpose, singleStaff: oneStaff }) : null, [target, instrument, transpose, oneStaff]);
   const fit = useMemo(() => result?.ok ? analyzeInstrumentFit(result.score, instrument) : null, [result, instrument]);
   const range = fit?.range ?? null;
   const candidates = useMemo(() => {
@@ -130,10 +146,10 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
     try {
       const read = await readScoreFile({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, parseXmlText);
       if (!read.ok) { setFileError(read.message); return; }
-      const first = extractMelody(read.imported, { fallbackTitle: read.fileTitle, rhythm: rhythmFor(read.format) });
+      const first = extractLoaded(read);
       if (!first.ok) { setFileError(first.message); return; }
       setLoaded(read); setPartIndex(undefined);
-      setTitle(first.settings.title); setInstrument("piano"); setKeyId(""); setDirection("nearest"); setRecommended(null);
+      setTitle(first.settings.title); setInstrument("piano"); setKeyId(""); setDirection("nearest"); setRecommended(null); setSingleStaff(false);
       setCreateError(""); setStep("review");
     } catch {
       setFileError("파일을 읽지 못했습니다. 다시 골라 주세요.");
@@ -145,7 +161,7 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
 
   function acceptRecognized(result: RecognizedPhotos) {
     const read: Loaded = { imported: result.imported, fileTitle: photoTitle(), format: "photo", photos: result.photos };
-    const first = extractMelody(read.imported, { fallbackTitle: read.fileTitle, rhythm: rhythmFor(read.format) });
+    const first = extractLoaded(read);
     if (!first.ok) {
       for (const photo of result.photos) URL.revokeObjectURL(photo.url);
       setFileError(first.message);
@@ -153,20 +169,18 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
     }
     setFileError("");
     setLoaded(read); setPartIndex(undefined);
-    setTitle(first.settings.title); setInstrument("piano"); setKeyId(""); setDirection("nearest"); setRecommended(null);
+    setTitle(first.settings.title); setInstrument("piano"); setKeyId(""); setDirection("nearest"); setRecommended(null); setSingleStaff(true); setGayageumMarks(true);
     setCreateError(""); setStep("review");
   }
 
   async function create() {
-    if (!melody || !result?.ok || pending.current) return;
+    if (!target || !result?.ok || pending.current) return;
     const trimmed = title.trim();
     if (!trimmed) { setCreateError("제목을 입력해 주세요."); return; }
     pending.current = true; setCreating(true); setCreateError("");
-    const error = await onCreate({ settings: { ...melody.settings, title: trimmed.slice(0, 120) }, clipboard: melody.clipboard, instrument, transpose });
+    const error = await onCreate({ ...target, settings: { ...target.settings, title: trimmed.slice(0, 120) }, instrument, transpose, singleStaff: oneStaff });
     if (error) { pending.current = false; setCreating(false); setCreateError(error); }
   }
-
-  const profile = getInstrumentProfile(instrument);
 
   return (
     <section data-testid="import-flow" data-step={step} aria-label="악보 올리기">
@@ -276,6 +290,20 @@ export function ImportFlow({ onCreate }: ImportFlowProps) {
               </select>
             </label>
           </div>
+
+          {canBeSingle ? (
+            <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44 }}>
+              <input type="checkbox" checked={singleStaff} onChange={(event) => setSingleStaff(event.target.checked)} />
+              원본처럼 한 단으로
+            </label>
+          ) : null}
+
+          {forGayageum ? (
+            <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44 }}>
+              <input type="checkbox" checked={gayageumMarks} onChange={(event) => setGayageumMarks(event.target.checked)} />
+              가야금 기호 자리는 비워 두고 편집기에서 고르기
+            </label>
+          ) : null}
 
           {fit?.range && profile.range ? (
             <div style={takeCard}>

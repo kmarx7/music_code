@@ -19,10 +19,10 @@ const pitches = (score: Score) => score.parts[0].measures.flatMap((measure) => m
   .map((event) => (event.kind === "note" ? event.pitch : null));
 
 describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => {
-  it("writes schemaVersion 3, and a new score is for the piano", () => {
-    expect(SCORE_SCHEMA_VERSION).toBe(3);
+  it("writes the current schemaVersion, and a new score is for the piano", () => {
+    expect(SCORE_SCHEMA_VERSION).toBe(4);
     const score = createEmptyScore({ id: "s", createdAt: at });
-    expect(score.schemaVersion).toBe(3);
+    expect(score.schemaVersion).toBe(4);
     expect(score.parts[0].instrument).toBe("piano");
     expect(validateScore(score)).toEqual([]);
   });
@@ -32,27 +32,31 @@ describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => 
     const result = deserializeScore(v2Json(source));
     expect(result).toMatchObject({ ok: true, migrated: true });
     if (!result.ok) return;
-    expect(result.score.schemaVersion).toBe(3);
+    expect(result.score.schemaVersion).toBe(4);
     expect(result.score.parts.map((part) => part.instrument)).toEqual(["piano"]);
     expect(result.score.parts[0].ties).toEqual(source.parts[0].ties);
     expect({ ...result.score, parts: result.score.parts.map(withoutInstrument) })
-      .toEqual({ ...source, schemaVersion: 3, parts: source.parts.map(withoutInstrument) });
+      .toEqual({ ...source, schemaVersion: 4, parts: source.parts.map(withoutInstrument) });
   });
 
   it("still opens a v1 document: empty ties and the piano", () => {
     const parts = fourNoteScore().parts.map((part) => Object.fromEntries(Object.entries(part)
       .filter(([key]) => key !== "ties" && key !== "instrument")));
     const result = deserializeScore(JSON.stringify({ ...fourNoteScore(), schemaVersion: 1, parts }));
-    expect(result).toMatchObject({ ok: true, migrated: true, score: { schemaVersion: 3, parts: [{ ties: [], instrument: "piano" }] } });
+    expect(result).toMatchObject({ ok: true, migrated: true, score: { schemaVersion: 4, parts: [{ ties: [], instrument: "piano" }] } });
   });
 
   it("round-trips each instrument in v3 without migrating", () => {
-    for (const instrument of INSTRUMENT_IDS) {
+    // The janggu (2026-12-09) is only ever the line under a score; its round trip is in janggu.test.ts.
+    for (const instrument of INSTRUMENT_IDS.filter((id) => id !== "janggu")) {
       const score = createEmptyScore({ id: `s-${instrument}`, createdAt: at });
       const chosen: Score = { ...score, parts: score.parts.map((part) => ({ ...part, instrument })) };
       const result = deserializeScore(serializeScore(chosen));
       expect(result).toEqual({ ok: true, score: chosen, migrated: false });
     }
+    const score = createEmptyScore({ id: "s-janggu", createdAt: at });
+    const alone: Score = { ...score, parts: score.parts.map((part) => ({ ...part, instrument: "janggu" })) };
+    expect(deserializeScore(serializeScore(alone))).toMatchObject({ ok: false });
   });
 
   it("protects against an unknown or malformed instrument", () => {
@@ -136,7 +140,8 @@ describe("Phase 7 B-2: Part.instrument and schemaVersion 3 (decision 6)", () => 
     expect(INSTRUMENT_IDS).toContain("gayageum-12-sanjo");
     // 정악(풍류)가야금 is not offered for now (user decision 2026-11-15).
     // Phase 8 step 4 (2026-11-20) appended ten Western instruments after the five Korean-music-era ids.
-    expect(INSTRUMENT_IDS).toHaveLength(15);
+    // The janggu line (2026-12-09) added one more, not offered as a score's instrument.
+    expect(INSTRUMENT_IDS).toHaveLength(16);
     expect(INSTRUMENT_IDS.slice(0, 5)).toEqual(["piano", "hyang-piri", "gayageum-25", "gayageum-12-sanjo", "daegeum-sanjo"]);
   });
 });

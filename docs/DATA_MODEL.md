@@ -2,7 +2,7 @@
 
 - 작성일: 2026-11-07
 - 작업 ID: P0-01 / **P1-D (타이 확장)**
-- 상태: Phase 1-D 갱신, **Phase 7 B-2(2026-11-14): schemaVersion = 3** (`Part.instrument`, 결정 6)
+- 상태: Phase 1-D 갱신, **Phase 7 B-2(2026-11-14): schemaVersion = 3** (`Part.instrument`, 결정 6), **2026-12-08: schemaVersion = 4** (꾸밈음·이음줄·한 단·줄 배치, ADR-012)
 - 근거: `docs/ARCHITECTURE.md` §6, ADR-002, **ADR-009**, `docs/PHASE_0_PLAN.md` C-02·C-03·C-07
 
 > 이 문서는 **하나의 정본 Score 모델**을 정의한다. 다른 레이어는 이 타입을 import 하며,
@@ -44,7 +44,7 @@ Score
 ```ts
 interface Score {
   id: string;
-  schemaVersion: number;      // 현재 3 (Phase 7 B-2)
+  schemaVersion: number;      // 현재 4 (ADR-012)
   title: string;
   tempoBpm: number;           // 20..400 정수
   parts: Part[];
@@ -117,7 +117,7 @@ interface TieLink { from: string; to: string }
 
 | code | 규칙 |
 |---|---|
-| `UNSUPPORTED_SCHEMA` | `schemaVersion !== 3` |
+| `UNSUPPORTED_SCHEMA` | `schemaVersion !== 4` |
 | `INVALID_ID` | ID가 비어 있음 |
 | `DUPLICATE_ID` | part/measure/event ID가 Score 전체에서 중복 |
 | `INVALID_TEMPO` | `tempoBpm`이 20..400 정수 아님 |
@@ -203,12 +203,13 @@ interface TieLink { from: string; to: string }
 
 ## 6. 버전 및 마이그레이션 정책 (C-07)
 
-- 현재 버전은 **3**이다. `Part.ties` 추가가 v1 → v2, `Part.instrument` 추가가 v2 → v3 변경 사유다(Phase 7 결정 6).
+- 현재 버전은 **4**다(ADR-012). `Part.ties` 추가가 v1 → v2, `Part.instrument` 추가가 v2 → v3 변경 사유다(Phase 7 결정 6).
 - **v1 → v2 마이그레이션**: 각 `part`에 `ties: []`를 추가하고 `schemaVersion`을 2로 올린다.
   `deserializeScore`는 v1 문서를 메모리에서 v2로 변환한 뒤 검증한다. 읽기만 한 저장본은 다시 쓰지 않으며,
   정상 편집 후 기존 저장 흐름으로 v2를 영속화한다(2026-11-08 원본 보존 요구 반영).
 - **v2 → v3 마이그레이션**(v1도 같은 경로): 각 `part`에 `instrument: "piano"`를 넣고 `schemaVersion`을 3으로 올린다.
   v2까지는 피아노 악보뿐이라 정보 손실이 없다. 읽기만 한 v1/v2 저장본은 그대로 두고, 정상 편집 후 v3로 영속화한다.
+- **v3 → v4 마이그레이션**: 번호만 4로 올린다. 새 필드는 모두 선택이라 없으면 예전과 같다.
 - 악기 변경(`SetInstrument`)과 음자리표 변경(`SetClef`)은 각각 Command 하나, Undo 1회이며 음높이·위치를 바꾸지 않는다.
 - 악기 프로필(`domain/score/instruments.ts`)은 순수 데이터다. 향피리·25현은 B-1 확인 전이라 `verified: false`, 음역·조율 값 없음.
 - 그 외 버전은 **거부하고 원본을 보존**한다(자동 변환·덮어쓰기 금지).
@@ -230,3 +231,13 @@ IndexedDB DB version만 1→2로 올려 구버전 writer를 차단한다.
 revision 없는 정상 legacy는 0으로 해석하고 읽기 시 원시 row를 보존한다. 정상 편집/삭제의 CAS 커밋에서만 전환한다.
 revision은 Undo/Redo 및 canonical Score 직렬화에 포함하지 않는다. 손상/미지원 row의 자동 변환 없음.
 기존 음악 v1→v2 지원은 유지한다. 구체적인 쓰기/오류/연결 정책은 MODULE_CONTRACTS ADR-010 절 참조.
+
+## schemaVersion 4 — 원본과 똑같이 (2026-12-08, ADR-012)
+
+- `NoteEvent.graces?: { pitches: Pitch[]; slur: boolean }` — 본음 바로 앞 꾸밈음 1–8개. `slur`는 본음까지의 작은 이음줄. 길이가 없고 본음을 따라 움직인다. 오류 코드 `INVALID_GRACES`.
+- `Part.slurs?: { from, to }[]` — 음표 id 두 개, `from`이 앞. 끝 음이 없어지면 명령이 함께 지운다. 오류 코드 `INVALID_SLUR`.
+- `Part.staffLayout?: "single"` — 큰보표 악기(25현)를 한 단으로.
+- `Measure.newSystem?: true` — 원본에서 이 마디부터 새 줄.
+- (2026-12-09 추가) 장구 줄: `Part.instrument: "janggu"`인 파트가 첫 파트 아래에 하나까지 붙는다(id `${score.id}:janggu`, 이름 "장구"). 혼자서는 악보가 될 수 없다. 칠 자리는 새 필드 없이 고정 음높이로 적는다: 그대로(줄기 위) = C5, 누르기(줄기 아래) = A4, 튕기기(위아래) = B4(`JANGGU_STROKE_PITCH`). 다른 음높이는 `INVALID_JANGGU`. 박자·마디 수는 첫 파트를 따르고(명령마다 맞춤), 조옮김·음역·악기 맞춤·조율·재생·MIDI에서 빠진다.
+
+- (2026-12-09 추가) `NoteEvent.marks?: NoteMark[]` — 원본 음표 기호(staccato, staccatissimo, accent, strong-accent, tenuto, fermata, trill, turn, inverted-turn, mordent, inverted-mordent), 서로 다르게 1개 이상. 소리에는 쓰지 않는다. 오류 코드 `INVALID_MARKS`.

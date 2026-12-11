@@ -1,6 +1,7 @@
 import type {
-  DiatonicStep, ImportedKey, ImportedMeasure, ImportedNote, ImportedPart, ImportedScore, ImportedTempo, ImportedTimeSignature,
+  DiatonicStep, ImportedKey, ImportedMeasure, ImportedNote, NoteMark, ImportedPart, ImportedScore, ImportedTempo, ImportedTimeSignature,
 } from "@/domain/score";
+import { NOTE_MARKS } from "@/domain/score";
 
 /*
  * MusicXML partwise reader (Phase 8 step 1). Walks each part with a tick cursor: <note> advances it (except
@@ -26,6 +27,13 @@ const TICKS_PER_QUARTER = 960;
 const STEPS = new Set<string>(["C", "D", "E", "F", "G", "A", "B"]);
 /** <notations> children that the import uses or that carry no meaning for a melody. */
 const NOTATIONS_KEPT = new Set(["tied", "tuplet", "slur"]);
+/** Marks kept on the note (v4), by the MusicXML element inside <articulations>/<ornaments>, or <fermata> itself. */
+/** Gayageum marks travel as <technical><other-technical>gy-…</other-technical> (this app's own names). */
+const GAYAGEUM = new Set<string>(NOTE_MARKS.filter((mark) => mark.startsWith("gy-")));
+const MARK_OF: Record<string, NoteMark> = {
+  staccato: "staccato", staccatissimo: "staccatissimo", accent: "accent", "strong-accent": "strong-accent", tenuto: "tenuto",
+  fermata: "fermata", "trill-mark": "trill", turn: "turn", "inverted-turn": "inverted-turn", mordent: "mordent", "inverted-mordent": "inverted-mordent",
+};
 
 const localName = (element: XmlElementLike) => element.tagName.replace(/^.*:/, "");
 
@@ -114,6 +122,7 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
     const measureNumber = measure.getAttribute("number") ?? String(measures.length + 1);
     let cursor = measureStart;
     let reached = measureStart;
+    let newSystem = false;
     const toTicks = (element: XmlElementLike | undefined) => ((number(element) ?? 0) * TICKS_PER_QUARTER) / divisions;
 
     for (const item of childrenOf(measure)) {
@@ -152,9 +161,26 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
             : null;
           const ties = childrenOf(item).filter((entry) => localName(entry) === "tie").map((entry) => entry.getAttribute("type"));
           const notations = childrenOf(item).filter((entry) => localName(entry) === "notations");
+          const slurs: Record<"start" | "stop", number[]> = { start: [], stop: [] };
+          const marks = new Set<NoteMark>();
           for (const group of notations) {
             for (const mark of childrenOf(group)) {
               if (localName(mark) === "tied") ties.push(mark.getAttribute("type"));
+              else if (localName(mark) === "slur") {
+                const type = mark.getAttribute("type");
+                if (type === "start" || type === "stop") slurs[type].push(Number(mark.getAttribute("number") ?? 1));
+              }
+              else if (MARK_OF[localName(mark)]) marks.add(MARK_OF[localName(mark)]!);
+              else if (localName(mark) === "technical") {
+                const gayageum = childrenOf(mark).filter((entry) => localName(entry) === "other-technical" && GAYAGEUM.has(text(entry) ?? ""));
+                for (const entry of gayageum) marks.add(text(entry) as NoteMark);
+                if (gayageum.length < childrenOf(mark).length) ignored.directions += 1;
+              }
+              else if (localName(mark) === "articulations" || localName(mark) === "ornaments") {
+                const kept = childrenOf(mark).filter((entry) => MARK_OF[localName(entry)]);
+                for (const entry of kept) marks.add(MARK_OF[localName(entry)]!);
+                if (kept.length < childrenOf(mark).length) ignored.directions += 1;
+              }
               else if (!NOTATIONS_KEPT.has(localName(mark))) ignored.directions += 1;
             }
           }
@@ -165,11 +191,16 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
             voice: text(child(item, "voice")) ?? "1",
             chord, grace, cue: Boolean(child(item, "cue")),
             tieStart: ties.includes("start"), tieStop: ties.includes("stop"),
+            ...(marks.size ? { marks: NOTE_MARKS.filter((mark) => marks.has(mark)) } : {}),
+            ...(slurs.start.length ? { slurStarts: slurs.start } : {}), ...(slurs.stop.length ? { slurStops: slurs.stop } : {}),
           });
           if (!chord && !grace) { lastNoteStart = start; cursor = start + durationTicks; }
           reached = Math.max(reached, start + durationTicks);
           break;
         }
+        case "print":
+          newSystem ||= item.getAttribute("new-system") === "yes" || item.getAttribute("new-page") === "yes";
+          break;
         case "backup":
           cursor = Math.max(measureStart, cursor - toTicks(child(item, "duration")));
           break;
@@ -203,7 +234,7 @@ function readPart(part: XmlElementLike, name: string, tempos: ImportedTempo[], i
     // A short first measure keeps its length (a pickup even without implicit="yes"); later ones are at least a bar.
     const used = reached - measureStart;
     const lengthTicks = used <= 0 ? measureTicks : implicit || measures.length === 0 ? used : Math.max(used, measureTicks);
-    measures.push({ number: measureNumber, startTick: measureStart, lengthTicks, implicit });
+    measures.push({ number: measureNumber, startTick: measureStart, lengthTicks, implicit, ...(newSystem ? { newSystem: true as const } : {}) });
     measureStart += lengthTicks;
   }
 

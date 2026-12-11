@@ -1,3 +1,4 @@
+import type { NOTE_MARKS } from "./constants";
 import type { InstrumentId } from "@/domain/score/constants";
 
 export type DiatonicStep = "C" | "D" | "E" | "F" | "G" | "A" | "B";
@@ -32,6 +33,15 @@ export interface EventProvenance {
   confidence?: number;
 }
 
+/** Small notes just before a note (v4). They have no length of their own: the note they lead to gives them its first moments. */
+export interface GraceNotes {
+  pitches: Pitch[];
+  /** A slur from the first grace note to the main note. */
+  slur: boolean;
+}
+
+export type NoteMark = (typeof NOTE_MARKS)[number];
+
 export interface NoteEvent {
   kind: "note";
   id: string;
@@ -40,6 +50,9 @@ export interface NoteEvent {
   durationTicks: number;
   velocity: number;
   provenance?: EventProvenance;
+  graces?: GraceNotes;
+  /** Marks printed on the note in the original, each once. Not played. */
+  marks?: NoteMark[];
 }
 
 export interface RestEvent {
@@ -60,9 +73,17 @@ export interface TieLink {
   to: string;
 }
 
+/** A slur (이음줄) over the notes from `from` to `to`, by note id (v4). Drawn and exported; it changes no sound. */
+export interface SlurLink {
+  from: string;
+  to: string;
+}
+
 export interface Measure {
   id: string;
   index: number;
+  /** The original started a new staff line here (v4). */
+  newSystem?: true;
   events: ScoreEvent[];
 }
 
@@ -76,6 +97,10 @@ export interface Part {
   timeSignature: TimeSignature;
   measures: Measure[];
   ties: TieLink[];
+  /** v4. Absent means none. */
+  slurs?: SlurLink[];
+  /** v4. "single": one staff although the instrument's convention is a grand staff. */
+  staffLayout?: "single";
 }
 
 export interface Score {

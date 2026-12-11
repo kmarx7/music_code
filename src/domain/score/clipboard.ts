@@ -1,4 +1,4 @@
-import type { Score, ScoreEvent, TieLink } from "./types";
+import type { Score, ScoreEvent, SlurLink, TieLink } from "./types";
 import { eventById } from "./tie";
 import { selectScoreRange, type RangeSelectionIssue, type ScoreRange } from "./selection";
 
@@ -11,6 +11,8 @@ export interface ClipboardPayload {
   readonly lengthTicks: number;
   readonly events: readonly ScoreEvent[];
   readonly ties: readonly TieLink[];
+  /** Slurs whose both ends are inside the range. */
+  readonly slurs?: readonly SlurLink[];
 }
 
 export type CopyRangeResult =
@@ -22,6 +24,8 @@ export function cloneScoreEvent(event: ScoreEvent, patch: { id?: string; startTi
   const base = { id: patch.id ?? event.id, startTick: patch.startTick ?? event.startTick };
   if (event.kind === "rest") return { ...event, ...base };
   return { ...event, ...base, pitch: { ...event.pitch },
+    ...(event.marks ? { marks: [...event.marks] } : {}),
+    ...(event.graces ? { graces: { ...event.graces, pitches: event.graces.pitches.map((pitch) => ({ ...pitch })) } } : {}),
     ...(event.provenance ? { provenance: { ...event.provenance } } : {}) };
 }
 
@@ -34,6 +38,8 @@ export function copyScoreRange(score: Score, range: ScoreRange): CopyRangeResult
     return { ok: false, issue: "EMPTY_SELECTION", message: "복사할 음표·쉼표가 없습니다." };
   }
   const part = score.parts[0];
+  const inside = new Set(selection.eventIds);
+  const slurs = (part.slurs ?? []).filter((slur) => inside.has(slur.from) && inside.has(slur.to)).map((slur) => ({ ...slur }));
   return {
     ok: true,
     clipboard: {
@@ -43,6 +49,7 @@ export function copyScoreRange(score: Score, range: ScoreRange): CopyRangeResult
         return cloneScoreEvent(event, { startTick: event.startTick - selection.startTick });
       }),
       ties: selection.ties.map((tie) => ({ ...tie })),
+      ...(slurs.length ? { slurs } : {}),
     },
   };
 }

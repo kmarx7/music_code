@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NoteLabelMode } from "@/domain/music-theory";
 import type { Score } from "@/domain/score/types";
 import { measureTicks, writtenScore } from "@/domain/score";
 import { NotationRenderError, renderScoreInto, STAFF_ROW_LAYOUT } from "@/adapters/vexflow/renderScore";
 
 const NO_RANGE: readonly string[] = [];
+const STAFF_PADDING = 8;
+/** Room for the drawing inside the staff element; undefined while it has no size (hidden). */
+const innerWidthOf = (element: HTMLElement): number | undefined => (element.clientWidth > 0 ? element.clientWidth - 2 * STAFF_PADDING : undefined);
 /** Latest range selection per staff element, so an async redraw can re-apply it without a redraw of its own. */
 const rangeByStaff = new WeakMap<HTMLElement, readonly string[]>();
 
@@ -39,13 +42,15 @@ export function compactStaffScore(score: Score, cursorTick: number | null): Scor
 }
 
 export function StaffView({ score: stored, cursorTick = null, labelMode = "none", onSelectEvent, rangeEventIds = NO_RANGE, pressedEventIds,
-  concertPitch = false }: {
+  concertPitch = false, fitWidth = false }: {
   score: Score; cursorTick?: number | null; labelMode?: NoteLabelMode; onSelectEvent?: (eventId: string) => void;
   /**
    * Draw a transposing instrument's part at its sound instead of its written pitch (Phase 8 step 4, "실제 소리로 보기").
    * A UI choice only: the stored Score is always at sounding pitch and is never changed here.
    */
   concertPitch?: boolean;
+  /** Wrap the staff rows to this element's width (and again when it changes) instead of scrolling sideways. */
+  fitWidth?: boolean;
   /** Attacks marked "누름" in the chosen tuning (B-4). Display only; keep the set's identity stable between renders. */
   pressedEventIds?: ReadonlySet<string>;
   /** Original event IDs of the current range selection. Changing it does not redraw the SVG. */
@@ -64,11 +69,21 @@ export function StaffView({ score: stored, cursorTick = null, labelMode = "none"
     markRange(element, rangeEventIds);
   }, [rangeEventIds]);
 
+  const [availableWidth, setAvailableWidth] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !fitWidth) return;
+    const observer = new ResizeObserver(() => setAvailableWidth(innerWidthOf(element)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fitWidth]);
+
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     const controller = new AbortController();
-    renderScoreInto(element, score, { cursorTick, labelMode, pressedEventIds, signal: controller.signal }).then(() => {
+    renderScoreInto(element, score, { cursorTick, labelMode, pressedEventIds, signal: controller.signal,
+      availableWidth: fitWidth ? availableWidth ?? innerWidthOf(element) : undefined }).then(() => {
       if (!controller.signal.aborted) markRange(element, rangeByStaff.get(element) ?? NO_RANGE);
     // Two-argument form: the failure notice must land in the same microtask turn as before.
     }, (error: unknown) => {
@@ -81,7 +96,7 @@ export function StaffView({ score: stored, cursorTick = null, labelMode = "none"
       element.replaceChildren(notice);
     });
     return () => controller.abort();
-  }, [score, cursorTick, labelMode, pressedEventIds]);
+  }, [score, cursorTick, labelMode, pressedEventIds, fitWidth, availableWidth]);
 
   return (
     <div
@@ -95,14 +110,15 @@ export function StaffView({ score: stored, cursorTick = null, labelMode = "none"
       onClick={(event) => {
         if (!onSelectEvent || !(event.target instanceof Element)) return;
         const id = event.target.closest("[data-event-id]")?.getAttribute("data-event-id");
-        if (id && score.parts[0]?.measures.some((measure) => measure.events.some((item) => item.id === id))) onSelectEvent(id);
+        // The melody or the janggu line under it: both are drawn, both can be chosen.
+        if (id && score.parts.some((part) => part.measures.some((measure) => measure.events.some((item) => item.id === id)))) onSelectEvent(id);
       }}
       style={{
         overflowX: "auto",
         background: "#ffffff",
         border: "1px solid #d9dee8",
         borderRadius: 8,
-        padding: 8,
+        padding: STAFF_PADDING,
       }}
     />
   );

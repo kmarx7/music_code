@@ -1032,3 +1032,24 @@ Claude Code 세션에서 사용자가 질의에 직접 답해 확정했다. 새 
 - Application ports: `OmrPage`, `OmrClient { recognize(page, signal); pdfPageCount(pdf, signal) }`, `OmrRecognition`, `OmrPageCount`. `recognizePage`/`recognizePages(pages, client, parse, { signal, onProgress })` → `PageResult[]`(쪽마다 차례로 하나씩, 중단 시 `AbortError`, 음 없는 쪽은 "읽은 음이 없습니다").
 - Adapter `@/adapters/omr`: `createOmrClient(fetchImpl?, base = "/api/omr")`(JSON 아닌 429/413/504 등은 한국어 한 줄, abort는 다시 던짐), `fitWithin(w, h, max = 2400)`, `shrinkPhoto(file)`(긴 변 2400px JPEG 0.85).
 - Feature `@/features/score-import`: `PhotoPicker({ onRecognized, disabled? })`(고르기·순서·빼기·10쪽·동의·진행·취소·쪽별 다시 시도/빼기), `ImportFlow`의 `Loaded.format`에 `"photo"`와 `photos`(object URL, ImportFlow가 해제).
+
+## 악보 화면 배치와 사진 악보 마디 보정 (2026-12-08)
+
+- Domain `@/domain/score`: `beamGroups(fragments, timeSignature, measureStart, staves?): number[][]` — 한 마디에서 꼬리를 잇는 음의 자리. x/8 가운데 3의 배수 박자는 점4분, 그 밖은 4분 단위. 쉼표·빈 구간·4분 이상·단 바뀜에서 끊는다.
+- Adapter `vexflow/staffLayout`: `planStaffRows(measures, { labelled, width? }): StaffRowPlan[]` — 마디는 최소 220px이고 음 수에 따라 넓어진다. 한 줄 최대 4마디, 폭을 넘으면 줄을 바꾼다. `renderScoreInto`의 새 옵션 `availableWidth`가 있으면 그 폭에 맞추고, 없으면 보통 마디 4개 폭(880px)을 쓴다(편집기·인쇄).
+- Feature `StaffView`의 `fitWidth`(기본 꺼짐): 요소 폭에 맞춰 줄을 바꾸고 폭이 바뀌면 다시 그린다. 지금은 `/import` 미리보기만 켠다.
+- Domain `fitBarsToMeter(page, isFirstPage)`(`import-bars.ts`, `joinImportedPages`가 부름): 사진에서 길이가 박자와 다르게 읽힌 마디를 맞춘다. 긴 마디는 쉼표부터 줄이고 남으면 마디 끝에서 자른다(마디 끝 뒤에서 시작하는 음은 빠진다). 첫 쪽 첫 마디가 4분음표 이상 짧으면 못갖춘마디로 둔다. 긴 마디가 절반을 넘으면 손대지 않는다. 번호는 `ImportedScore.fixedMeasures`, 보고 코드 `MEASURE_LENGTH_FIXED`.
+- `joinImportedPages` 박자: homr는 박자표를 못 찾으면 "마디 길이/4"를 적는다. 둘째 쪽부터 쪽 첫머리의 n/4가 앞 박자와 마디 길이가 같으면 앞 박자를 잇는다. 첫 박자가 6/4인데 음이 점4분으로 나뉘면 12/8로 읽는다(3/4 → 6/8은 하지 않음).
+
+## 원본과 똑같이 (2026-12-08, ADR-012)
+
+- `extractMelody(score, { asWritten })`: 꾸밈음·이음줄은 항상 가져온다. `asWritten`(사진)은 인쇄된 쉼표와 붙임줄로 이어진 음의 길이도 그대로 둔다. 결과에 `systemStarts`(새 줄이 시작하는 마디, 0부터)와 `singleStaff`(원본이 한 단). 짝을 못 찾은 이음줄은 `SLUR_DROPPED`.
+- `buildImportedScore({ systemStarts, singleStaff })`: `systemStarts`가 있으면 원본 마디 수만큼만 만든다. `singleStaff`는 큰보표 악기에만 적용된다.
+- `performedNotes(part)`: 재생과 MIDI가 같이 쓴다. 꾸밈음은 하나에 120 tick, 합쳐서 본음의 절반까지.
+- `planStaffRows({ breaks })`: 원본 줄을 따른다. 폭보다 넓으면 모든 줄을 같은 폭으로 두고, 폭을 받은 화면은 0.65배까지 줄여 그린다. 더 줄여야 하면 `breaks`를 무시하고 폭에 맞춘다. 원본 끝에 붙인 마디가 길어지면 마지막 줄만 나눈다.
+- 명령: `RemoveGraces`, `RemoveSlurs`, `SetStaffLayout`. 꾸밈음·이음줄을 새로 넣는 명령은 없다.
+- MusicXML: 꾸밈음 `<grace>`, 이음줄 `<slur>`, 줄바꿈 `<print new-system="yes"/>`를 읽고 쓴다.
+
+- (2026-12-09) MusicXML `<articulations>`·`<fermata>`·`<ornaments>`의 알려진 기호는 `ImportedNote.marks` → `NoteEvent.marks`로 남고 "가져오지 않은 표시"로 세지 않는다. 명령 `RemoveMarks`. 편집기는 원본 배치 악보에 `fitWidth`를 쓰고 넘치면 "악보 전체 보기"를 보인다.
+
+- (2026-12-09) 장구 줄: 명령 `SetJangguLine { on, updatedAt }`(끄면 장구 파트와 그 음을 지운다, Undo 가능). 도메인 `withJangguLine`, `withEqualMeasures`(모든 명령 뒤 마디 수·장구 박자 맞춤), `isJangguPart`, `jangguStrokeOf`, `pitchedParts`. `staffRowGeometry(part, labelMode, janggu?) → { rowHeight, bassOffset, jangguOffset }`. `renderScoreInto`는 장구 파트를 첫 파트 아래 한 줄 보표로 마디마다 같이 그리고(같은 박은 같은 x, 마디 끝 짧은 세로줄, 첫 줄 ◎, 줄 왼쪽 세로줄), 장구 음표도 `data-event-id`를 단다. `StaffView`는 어느 파트의 음이든 고를 수 있다. `writeMusicXml`은 장구 파트를 `<clef><sign>percussion</sign></clef>`, `<staff-lines>1</staff-lines>`, `<unpitched>`(E4)와 `<stem>` up/down/double로 쓴다. 읽기(`readMusicXml`)는 아직 `<unpitched>`를 읽지 않는다.

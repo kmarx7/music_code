@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { createImportedScore } from "@/application";
 import { getScoreRepository } from "@/adapters/indexeddb";
 import { ImportFlow } from "@/features/score-import";
+import { BrandLink } from "../BrandLink";
 
 /** Score-file start (Phase 8 step 2, PRD `/import`). The score is first saved at "악보 만들기". */
 export default function ImportPage() {
   const router = useRouter();
   return (
     <main className="hb-narrow" style={{ maxWidth: 720 }}>
-      <Link href="/" className="hb-link">← 그만두기</Link>
+      <div className="hb-topbar"><BrandLink /><Link href="/" className="hb-link">← 그만두기</Link></div>
       <div style={{ marginTop: 16 }}>
         <ImportFlow onCreate={async (input) => {
           const id = crypto.randomUUID();

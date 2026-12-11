@@ -82,7 +82,7 @@ describe("JSON backup and import", () => {
       id: "legacy-copy", importedAt: now,
     });
     expect(result.migrated).toBe(true);
-    expect(result.score.schemaVersion).toBe(3);
+    expect(result.score.schemaVersion).toBe(4);
     expect(result.score.parts[0].ties).toEqual([]);
   });
 

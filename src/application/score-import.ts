@@ -1,5 +1,5 @@
 import {
-  analyzeInstrumentFit, planPartNotation, transposeScore, validateScore,
+  analyzeInstrumentFit, getInstrumentProfile, measureTicks, planPartNotation, transposeScore, validateScore,
 } from "@/domain/score";
 import type { ClipboardPayload, InstrumentId, MelodySettings, Score, TransposeSpec } from "@/domain/score";
 import type { ScoreRepository } from "@/application/ports";
@@ -18,7 +18,19 @@ export interface ImportedScoreInput {
   clipboard: ClipboardPayload;
   instrument: InstrumentId;
   transpose: TransposeSpec | null;
+  /** Lay the score out as the original is: new lines at these measures (from 0) and no measures beyond its last one. */
+  systemStarts?: readonly number[];
+  /** One staff for an instrument whose convention is a grand staff. Ignored for the others. */
+  singleStaff?: boolean;
   nextId: () => string;
+}
+
+function asWritten(score: Score, { systemStarts, singleStaff, settings, clipboard, instrument }: ImportedScoreInput): Score {
+  const part = score.parts[0]!;
+  const breaks = new Set(systemStarts);
+  const length = systemStarts ? Math.ceil(clipboard.lengthTicks / measureTicks(settings.timeSignature)) : part.measures.length;
+  const measures = systemStarts ? part.measures.slice(0, length).map((measure) => (breaks.has(measure.index) ? { ...measure, newSystem: true as const } : measure)) : part.measures;
+  return { ...score, parts: [{ ...part, measures, ...(singleStaff && getInstrumentProfile(instrument).grandStaff ? { staffLayout: "single" as const } : {}) }, ...score.parts.slice(1)] };
 }
 
 export function buildImportedScore(input: ImportedScoreInput): { ok: true; score: Score } | { ok: false; message: string } {
@@ -27,7 +39,7 @@ export function buildImportedScore(input: ImportedScoreInput): { ok: true; score
     clipboard: input.clipboard, nextId: input.nextId,
   });
   if (!base.ok) return base;
-  let score = base.score;
+  let score = asWritten(base.score, input);
   if (input.transpose) {
     const moved = transposeScore(score, input.transpose);
     if (!moved.ok) return { ok: false, message: `조를 옮길 수 없습니다. ${moved.error.message}` };

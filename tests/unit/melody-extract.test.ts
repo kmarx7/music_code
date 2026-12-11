@@ -74,10 +74,11 @@ describe("extractMelody (Phase 8 step 1)", () => {
     expect(notes(result).map(spelled)).toEqual(["C5", "C3"]);
   });
 
-  it("rounds tuplets to sixteenths and drops grace and cue", () => {
+  it("rounds tuplets to sixteenths, keeps the grace note on its main note and drops cue", () => {
     const result = ok(extractMelody(read(fixture("odd-rhythm.musicxml"))));
     expect(notice(result, "ROUNDED_TO_GRID")).toMatchObject({ count: 3, measures: ["1"] });
-    expect(notice(result, "GRACE_DROPPED")).toMatchObject({ count: 1 });
+    expect(notice(result, "GRACE_DROPPED")).toBeUndefined();
+    expect(notes(result).flatMap((event) => event.graces?.pitches ?? [])).toHaveLength(1);
     expect(notice(result, "CUE_DROPPED")).toMatchObject({ count: 1 });
     for (const event of notes(result)) {
       expect(event.startTick % IMPORT_GRID_TICKS).toBe(0);

@@ -1,15 +1,18 @@
-import { createNoteEvent } from "./create";
+import { createNoteEvent, createRestEvent } from "./create";
 import { MAX_NOTATION_MEASURES, NOTATION_UNIT_TICKS } from "./notation";
 import { MIDI_MAX, MIDI_MIN, SUPPORTED_DENOMINATORS, TICKS_PER_QUARTER } from "./constants";
 import type { ClipboardPayload } from "./clipboard";
 import type { ImportedMeasure, ImportedNote, ImportedPart, ImportedScore } from "./import-model";
-import type { KeySignature, NoteEvent, TimeSignature } from "./types";
+import { readOrnaments } from "./import-ornaments";
+import { createPitch } from "../music-theory/pitch";
+import { MAX_GRACE_NOTES } from "./validate";
+import type { KeySignature, NoteEvent, RestEvent, ScoreEvent, SlurLink, TieLink, TimeSignature } from "./types";
 import { KEY_SIGNATURE_OPTIONS } from "../music-theory/key-signatures";
 import { isAlterInRange, midiFromSpelling } from "../music-theory/pitch";
 
 /*
  * One melody line from an imported score (Phase 8 step 1, spec §5.2–5.4). Picks one part, keeps staff 1 unless
- * the staves never overlap, drops grace/cue notes, joins ties, rounds to a sixteenth grid, then keeps the
+ * the staves never overlap, drops cue notes, keeps grace notes and slurs on the notes that stay, joins ties, rounds to a sixteenth grid, then keeps the
  * highest sounding note at every moment (skyline). Everything changed or left out is reported as a notice
  * so the person sees what the import did. The result is a ClipboardPayload pasted through the normal command.
  */
@@ -28,6 +31,7 @@ export const IMPORT_NOTICE_CODES = [
   "GRACE_DROPPED", "CUE_DROPPED", "PITCH_UNSUPPORTED", "TIME_SIGNATURE_CHANGED", "KEY_CHANGED", "MODE_AS_MAJOR",
   "TEMPO_CLAMPED", "TEMPO_CHANGED", "PICKUP_PADDED", "REPEATS_IGNORED", "LYRICS_IGNORED", "DIRECTIONS_IGNORED",
   "PERFORMANCE_QUANTIZED", "DRUMS_IGNORED", "KEY_ASSUMED", "TRANSPOSED_PART_READ", "EMPTY_MEASURES_REMOVED",
+  "MEASURE_LENGTH_FIXED", "SLUR_DROPPED",
 ] as const;
 export type ImportNoticeCode = (typeof IMPORT_NOTICE_CODES)[number];
 
@@ -44,7 +48,11 @@ export interface MelodySettings { title: string; tempoBpm: number; timeSignature
 
 export type MelodyExtraction =
   | { ok: true; settings: MelodySettings; clipboard: ClipboardPayload; notices: ImportNotice[]; noteCount: number;
-      parts: { index: number; name: string; noteCount: number }[]; partIndex: number }
+      parts: { index: number; name: string; noteCount: number }[]; partIndex: number;
+      /** Indexes (from 0) of the measures that start a new line in the original. */
+      systemStarts: number[];
+      /** The original has one staff. */
+      singleStaff: boolean }
   | { ok: false; code: "NO_NOTES" | "UNSUPPORTED_KEY" | "UNSUPPORTED_TIME" | "TOO_LONG"; message: string };
 
 interface Working { start: number; end: number; midi: number; source: ImportedNote }
@@ -81,19 +89,22 @@ function validMidi(note: ImportedNote): number | null {
   return midi >= MIDI_MIN && midi <= MIDI_MAX ? midi : null;
 }
 
+interface JoinedNote { note: ImportedNote; end: number; /** The tied notes after the first. */ parts: ImportedNote[] }
+
 /** tieStart → tieStop of the same pitch become one note spanning both. */
-function joinTies(notes: readonly ImportedNote[]): { note: ImportedNote; end: number }[] {
-  const out: { note: ImportedNote; end: number }[] = [];
-  const open = new Map<string, { note: ImportedNote; end: number }>();
+function joinTies(notes: readonly ImportedNote[]): JoinedNote[] {
+  const out: JoinedNote[] = [];
+  const open = new Map<string, JoinedNote>();
   const key = (note: ImportedNote) => `${note.pitch!.step}${note.pitch!.alter}/${note.pitch!.octave}`;
   for (const note of [...notes].sort((a, b) => a.startTick - b.startTick)) {
     const pending = note.tieStop ? open.get(key(note)) : undefined;
     if (pending && Math.abs(pending.end - note.startTick) < 1e-6) {
       pending.end = note.startTick + note.durationTicks;
+      pending.parts.push(note);
       if (!note.tieStart) open.delete(key(note));
       continue;
     }
-    const entry = { note, end: note.startTick + note.durationTicks };
+    const entry: JoinedNote = { note, end: note.startTick + note.durationTicks, parts: [] };
     out.push(entry);
     if (note.tieStart) open.set(key(note), entry);
   }
@@ -114,9 +125,33 @@ function findKey(fifths: number, mode: "major" | "minor"): KeySignature {
   return KEY_SIGNATURE_OPTIONS.find((option) => option.key.fifths === fifths && option.key.mode === mode)!.key;
 }
 
+/** The printed rests of the kept staff, where no kept note sounds and the notation can write them exactly. */
+function withRests(notes: readonly NoteEvent[], part: ImportedPart, kept: readonly ImportedNote[], pad: number, endTick: number): ScoreEvent[] {
+  const staff = kept.some((note) => note.staff === 1) ? 1 : kept[0]?.staff;
+  const rests: RestEvent[] = [];
+  let busyUntil = 0;
+  let next = 0;
+  const sources = part.notes.filter((note) => note.pitch === null && !note.cue && note.staff === staff && note.durationTicks > 0)
+    .sort((a, b) => a.startTick - b.startTick);
+  for (const source of sources) {
+    const startTick = source.startTick + pad;
+    const end = startTick + source.durationTicks;
+    while (next < notes.length && notes[next]!.startTick < end) {
+      busyUntil = Math.max(busyUntil, notes[next]!.startTick + notes[next]!.durationTicks);
+      next += 1;
+    }
+    if (![startTick, end].every((tick) => Number.isInteger(tick) && tick % NOTATION_UNIT_TICKS === 0) || busyUntil > startTick || end > endTick) continue;
+    rests.push(createRestEvent({ id: `import-rest-${rests.length + 1}`, startTick, durationTicks: source.durationTicks }));
+    busyUntil = end;
+  }
+  return [...notes, ...rests].sort((a, b) => a.startTick - b.startTick);
+}
+
 export function extractMelody(
   score: ImportedScore,
-  options: { partIndex?: number; fallbackTitle?: string; rhythm?: ImportRhythmRule } = {},
+  options: { partIndex?: number; fallbackTitle?: string; rhythm?: ImportRhythmRule;
+    /** Keep printed rests and the printed lengths of tied notes (photo recognition), instead of gaps and joined notes. */
+    asWritten?: boolean } = {},
 ): MelodyExtraction {
   const parts = score.parts.map((part, index) => ({ index, name: part.name, noteCount: part.notes.filter(playable).length }));
   const partIndex = options.partIndex ?? Math.max(0, parts.findIndex((part) => part.noteCount > 0));
@@ -168,12 +203,11 @@ export function extractMelody(
   const pad = first && first.lengthTicks < barTicks ? barTicks - first.lengthTicks : 0;
   if (pad > 0) log.add("PICKUP_PADDED", first!.number);
 
-  // Notes: grace and cue out, rests silently out.
+  // Cue notes out; grace notes and slurs wait for the notes that stay.
   for (const note of part.notes) {
-    if (note.pitch === null) continue;
-    if (note.grace) log.add("GRACE_DROPPED", note.measureNumber);
-    else if (note.cue) log.add("CUE_DROPPED", note.measureNumber);
+    if (note.pitch !== null && note.cue) log.add(note.grace ? "GRACE_DROPPED" : "CUE_DROPPED", note.measureNumber);
   }
+  const ornaments = readOrnaments(part.notes);
   let candidates = part.notes.filter(playable);
   if (part.staves > 1 || candidates.some((note) => note.staff !== 1)) {
     if (hasOverlap(candidates)) {
@@ -235,24 +269,77 @@ export function extractMelody(
   log.set("DRUMS_IGNORED", score.ignored.drums ?? 0);
   log.set("EMPTY_MEASURES_REMOVED", score.ignored.emptyMeasures ?? 0);
 
+  for (const number of score.fixedMeasures ?? []) log.add("MEASURE_LENGTH_FIXED", number);
+
   if (line.length === 0) return { ok: false, code: "NO_NOTES", message: "가져올 음이 없습니다." };
   const lastEnd = line.at(-1)!.end;
   const measureCount = Math.ceil(lastEnd / barTicks);
   if (measureCount > MAX_NOTATION_MEASURES) {
     return { ok: false, code: "TOO_LONG", message: `악보가 너무 깁니다 (${measureCount}마디, 최대 ${MAX_NOTATION_MEASURES}마디).` };
   }
-  const events: NoteEvent[] = line.map((item, index) => createNoteEvent({
-    id: `import-${index + 1}`, step: item.source.pitch!.step, alter: item.source.pitch!.alter, octave: item.source.pitch!.octave,
-    startTick: item.start, durationTicks: item.end - item.start, provenance: { source: "import" },
-  }));
+  const idOf = new Map<ImportedNote, string>();
+  const placedGraces = new Set<ImportedNote>();
+  const attacks: NoteEvent[] = line.map((item, index) => {
+    const id = `import-${index + 1}`;
+    idOf.set(item.source, id);
+    const small = (ornaments.graces.get(item.source) ?? []).filter((grace) => validMidi(grace) !== null).slice(-MAX_GRACE_NOTES);
+    for (const grace of small) placedGraces.add(grace);
+    return {
+      ...createNoteEvent({ id, step: item.source.pitch!.step, alter: item.source.pitch!.alter, octave: item.source.pitch!.octave,
+        startTick: item.start, durationTicks: item.end - item.start, provenance: { source: "import" } }),
+      ...(small.length ? { graces: { slur: ornaments.slurredGraces.has(item.source),
+        pitches: small.map(({ pitch }) => createPitch(pitch!.step, pitch!.alter, pitch!.octave)) } } : {}),
+      ...(item.source.marks?.length ? { marks: [...item.source.marks] } : {}),
+    };
+  });
+  for (const note of part.notes) {
+    if (note.grace && note.pitch !== null && !note.cue && !placedGraces.has(note)) log.add("GRACE_DROPPED", note.measureNumber);
+  }
+  // Tied notes: one joined event that also takes the slurs of its later notes, or (as written) one event per printed note.
+  const joinedOf = new Map(joined.map((entry) => [entry.note, entry]));
+  const ties: TieLink[] = [];
+  const notes: NoteEvent[] = attacks.flatMap((attack, index) => {
+    const { source, start, end } = line[index]!;
+    const { parts: tied, end: joinedEnd } = joinedOf.get(source)!;
+    const starts = [start, ...tied.map((segment) => segment.startTick + pad)];
+    const unchanged = start === source.startTick + pad && end === joinedEnd + pad && starts.every(exact);
+    if (!options.asWritten || !unchanged) { for (const segment of tied) idOf.set(segment, attack.id); return [attack]; }
+    return starts.map((startTick, position): NoteEvent => {
+      const durationTicks = (starts[position + 1] ?? end) - startTick;
+      if (position === 0) return { ...attack, durationTicks };
+      const id = `${attack.id}-${position + 1}`;
+      idOf.set(tied[position - 1]!, id);
+      ties.push({ from: position === 1 ? attack.id : `${attack.id}-${position}`, to: id });
+      const { step, alter, octave } = attack.pitch;
+      return createNoteEvent({ id, step, alter, octave, startTick, durationTicks, provenance: attack.provenance });
+    });
+  });
+  const startOf = new Map(notes.map((event) => [event.id, event.startTick]));
+  const slurs: SlurLink[] = [];
+  for (const { from, to } of ornaments.slurs) {
+    const link = { from: idOf.get(from), to: idOf.get(to) };
+    if (link.from !== undefined && link.to !== undefined && startOf.get(link.from)! < startOf.get(link.to)!) slurs.push({ from: link.from, to: link.to });
+    // A slur inside one tied note is the tie itself; on a staff that is not kept it goes with its notes.
+    else if (link.from !== link.to || link.from === undefined) { if (candidates.includes(from)) log.add("SLUR_DROPPED", from.measureNumber); }
+  }
+  for (const note of ornaments.looseSlurs) if (note.grace || candidates.includes(note)) log.add("SLUR_DROPPED", note.measureNumber);
+
+  const events: ScoreEvent[] = options.asWritten ? withRests(notes, part, candidates, pad, barTicks * measureCount) : notes;
+  // Line breaks only count where the original bar line is still a bar line.
+  const systemStarts = part.measures.flatMap((measure) => {
+    const index = (measure.startTick + pad) / barTicks;
+    return measure.newSystem && Number.isInteger(index) && index > 0 && index < measureCount ? [index] : [];
+  });
   const title = (score.title?.trim() || options.fallbackTitle?.trim() || DEFAULT_TITLE).slice(0, MAX_TITLE_LENGTH);
   return {
     ok: true,
     settings: { title, tempoBpm, timeSignature, keySignature },
-    clipboard: { lengthTicks: measureCount * barTicks, events, ties: [] },
+    clipboard: { lengthTicks: measureCount * barTicks, events, ties, ...(slurs.length ? { slurs } : {}) },
     notices: log.list(),
-    noteCount: events.length,
+    noteCount: attacks.length,
     parts,
     partIndex,
+    systemStarts,
+    singleStaff: part.staves <= 1 && part.notes.every((note) => note.staff === 1),
   };
 }

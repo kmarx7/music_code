@@ -1,7 +1,9 @@
+import { isJangguPart } from "./janggu";
 import type { KeySignature, Measure, Part, Score, ScoreEvent } from "./types";
 import { validateScore } from "./validate";
 import { KEY_SIGNATURE_OPTIONS, isSupportedKeySignature } from "../music-theory/key-signatures";
-import { intervalBetweenKeys, transposeKeySignature, transposePitch } from "../music-theory/transpose";
+import { intervalBetweenKeys, transposeKeySignature } from "../music-theory/transpose";
+import { transposeNote } from "./graces";
 import type { TransposeDirection, TransposeInterval, TransposeResult } from "../music-theory/transpose";
 import { midiFromSpelling } from "../music-theory/pitch";
 
@@ -20,6 +22,7 @@ function applyInterval(score: Score, interval: TransposeInterval): TransposeResu
   }
   const parts: Part[] = [];
   for (const part of score.parts) {
+    if (isJangguPart(part)) { parts.push(part); continue; } // strokes, not pitches
     const key = transposeKeySignature(part.keySignature, interval);
     if (!key.ok) return { ok: false, error: { ...key.error, partId: part.id } };
     const measures: Measure[] = [];
@@ -27,9 +30,9 @@ function applyInterval(score: Score, interval: TransposeInterval): TransposeResu
       const events: ScoreEvent[] = [];
       for (const event of measure.events) {
         if (event.kind === "rest") { events.push(event); continue; }
-        const pitch = transposePitch(event.pitch, interval);
-        if (!pitch.ok) return { ok: false, error: { ...pitch.error, partId: part.id, eventId: event.id } };
-        events.push({ ...event, pitch: pitch.value });
+        const moved = transposeNote(event, interval);
+        if (!moved.ok) return { ok: false, error: { ...moved.error, partId: part.id, eventId: event.id } };
+        events.push(moved.value);
       }
       measures.push({ ...measure, events });
     }

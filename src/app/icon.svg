@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#1b2a4a"/>
-  <ellipse cx="11.5" cy="22.5" rx="4.2" ry="3.2" transform="rotate(-20 11.5 22.5)" fill="#ffffff"/>
-  <path d="M15.2 21.6V7.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-  <path d="M15.2 7.5c4.6.6 8.4 3.2 9.6 7.6-2.6-2-5.6-2.8-9.6-2.6" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#1b2a4a"/>
+  <!-- A hummingbird sipping from a note -->
+  <g transform="translate(-1 6) scale(.86)" fill="#ffffff">
+    <path d="M60 12 43.900 20.600C45.700 33.500 38.500 43.500 25.500 47.200 18 49.300 12 52 6.500 57 8.500 46 14.500 41 20.500 35.500 25 31.300 26.500 26 29.500 20.500 32.600 14.600 39.700 13.400 43 17.500Z"/>
+    <path d="M31.800 33.500C19.500 31.500 9 22.500 7 8 20.500 10.500 32 17.500 37.200 29Z" stroke="#1b2a4a" stroke-width="2.800" stroke-linejoin="round"/>
+  </g>
+  <path d="M53.500 17V37" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="49.800" cy="38.500" rx="5.200" ry="3.900" transform="rotate(-22 49.800 38.500)" fill="#ffffff"/>
 </svg>

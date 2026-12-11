@@ -1,3 +1,4 @@
+import { pitchedParts } from "./janggu";
 import type { Clef, Score } from "./types";
 import type { InstrumentId } from "./constants";
 import { INSTRUMENT_IDS } from "./constants";
@@ -26,7 +27,7 @@ export function analyzeInstrumentFit(score: Score, instrument: InstrumentId): In
   const profile = getInstrumentProfile(instrument);
   const range = profile.verified && profile.range ? { minMidi: profile.range.lowMidi, maxMidi: profile.range.highMidi } : null;
   const pitches: number[] = [];
-  for (const part of score.parts) {
+  for (const part of pitchedParts(score)) {
     const continuations = new Set(part.ties.map((tie) => tie.to));
     for (const measure of part.measures) for (const event of measure.events) {
       if (event.kind === "note" && !continuations.has(event.id)) pitches.push(event.pitch.midi);

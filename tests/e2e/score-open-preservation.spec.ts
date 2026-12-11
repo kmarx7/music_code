@@ -110,7 +110,7 @@ for (const version of [1, 2, 3]) {
     await renameScore(page, "검증된 편집");
     await page.clock.runFor(500);
     await expect(page.getByText("저장됨", { exact: true })).toBeVisible();
-    expect(await storedScore(page, score.id)).toMatchObject({ id: score.id, title: "검증된 편집", schemaVersion: 3 });
+    expect(await storedScore(page, score.id)).toMatchObject({ id: score.id, title: "검증된 편집", schemaVersion: 4 });
     expect((await storedScore(page, score.id)).parts[0].ties).toEqual(score.parts[0].ties);
     expect((await storedScore(page, score.id)).parts[0].instrument).toBe("piano");
     await page.getByRole("button", { name: "Undo", exact: true }).click();

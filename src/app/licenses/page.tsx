@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandLink } from "../BrandLink";
 import { COMPONENTS, SERVER_COMPONENTS, type Component } from "./components";
 import { AGPL_3_0, APACHE_2_0, BSD_3_CLAUSE, GONVILLE_LICENCE, MIT_TERMS, OFL_1_1, ZERO_BSD_TSLIB } from "./texts";
 
@@ -23,7 +24,7 @@ const cell: React.CSSProperties = { padding: "8px 6px", borderBottom: "1px solid
 export default function LicensesPage() {
   return (
     <main style={page}>
-      <p><Link href="/">← 홈</Link></p>
+      <div className="hb-topbar" style={{ marginBottom: 16 }}><BrandLink /><Link href="/">← 홈</Link></div>
       <h1 style={{ fontSize: 26, margin: "0 0 8px" }}>오픈소스 라이선스</h1>
       <p style={{ color: "#3f4652" }}>이 앱은 아래 오픈소스 소프트웨어와 글꼴을 브라우저에서 사용합니다. 각 구성 요소의 저작권은 해당 저작자에게 있습니다.</p>
       <div style={{ overflowX: "auto" }}>

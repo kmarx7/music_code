@@ -1,5 +1,5 @@
 import type { ExportPort } from "@/application/ports";
-import { measureTicks, mergeTiedNotes, TICKS_PER_QUARTER } from "@/domain/score";
+import { isJangguPart, measureTicks, performedNotes, TICKS_PER_QUARTER } from "@/domain/score";
 import type { Part, Score } from "@/domain/score";
 
 /*
@@ -55,11 +55,12 @@ export function writeMidi(score: Readonly<Score>): Uint8Array {
     conductor.push({ tick: 0, order: 3, bytes: meta(0x59, [fifths & 0xff, mode === "minor" ? 1 : 0]) });
   }
   const tracks = [chunk(conductor, endTick)];
-  score.parts.forEach((part, index) => {
+  // The janggu line is notation only: it has no sound and stays out of MIDI.
+  score.parts.filter((part) => !isJangguPart(part)).forEach((part, index) => {
     const channel = midiChannel(index);
     const events: TimedEvent[] = [{ tick: 0, order: 0, bytes: textMeta(0x03, part.name) },
       { tick: 0, order: 1, bytes: [0xc0 | channel, 0] }];
-    for (const note of mergeTiedNotes(part)) {
+    for (const note of performedNotes(part)) {
       events.push({ tick: note.startTick, order: 3, bytes: [0x90 | channel, note.pitch.midi, Math.max(1, note.velocity)] });
       events.push({ tick: note.startTick + note.durationTicks, order: 2, bytes: [0x80 | channel, note.pitch.midi, 64] });
     }

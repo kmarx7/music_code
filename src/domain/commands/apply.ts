@@ -5,6 +5,8 @@ import type {
   ScoreEvent,
 } from "@/domain/score/types";
 import { validateScore } from "@/domain/score/validate";
+import { orderedMarks } from "@/domain/score/marks";
+import { isJangguPart, withEqualMeasures, withJangguLine } from "@/domain/score/janggu";
 import { isInstrumentId } from "@/domain/score/instruments";
 import { SUPPORTED_CLEFS } from "@/domain/score/constants";
 import { transposeScore } from "@/domain/score/transpose";
@@ -31,7 +33,19 @@ function fail(code: CommandErrorCode, message: string): CommandResult {
   return { ok: false, error: { code, message } };
 }
 
-function finalize(score: Score): CommandResult {
+/** A slur lives as long as both its notes: after an edit, the ones whose notes are gone or no longer in order go too. */
+function withLiveSlurs(score: Score): Score {
+  if (!score.parts.some((part) => part.slurs?.length)) return score;
+  return { ...score, parts: score.parts.map((part) => {
+    if (!part.slurs?.length) return part;
+    const starts = new Map(part.measures.flatMap((measure) => measure.events).map((event) => [event.id, event.startTick]));
+    const slurs = part.slurs.filter((slur) => (starts.get(slur.from) ?? Infinity) < (starts.get(slur.to) ?? -Infinity));
+    return slurs.length === part.slurs.length ? part : { ...part, slurs };
+  }) };
+}
+
+function finalize(edited: Score): CommandResult {
+  const score = withEqualMeasures(withLiveSlurs(edited));
   const issues = validateScore(score);
   if (issues.length > 0) {
     return fail(
@@ -237,6 +251,8 @@ function addNote(
     durationTicks: command.note.durationTicks,
     velocity: command.note.velocity,
     provenance: command.note.provenance,
+    graces: command.note.graces,
+    marks: command.note.marks,
   });
   if (!split.ok) {
     const mapped = mapSplitFailure(split.code);
@@ -420,6 +436,8 @@ function resizeNote(
     durationTicks,
     velocity: head.velocity,
     provenance: head.provenance,
+    graces: head.graces,
+    marks: head.marks,
   });
   if (!split.ok) {
     const mapped = mapSplitFailure(split.code);
@@ -548,6 +566,7 @@ function pasteEvents(
     const split = splitNoteIntoMeasures(part, {
       id: source.id, pitch: { ...source.pitch }, startTick: absolute, durationTicks,
       velocity: source.velocity, provenance: source.provenance ? { ...source.provenance } : undefined,
+      graces: source.graces, marks: source.marks,
     });
     if (!split.ok) {
       const mapped = mapSplitFailure(split.code);
@@ -568,7 +587,13 @@ function pasteEvents(
     ties.push({ from: from.last, to: to.first });
   }
 
-  const nextPart: Part = { ...mergePlacements(part, placements), ties: [...part.ties, ...ties] };
+  const slurs = (clipboard.slurs ?? []).flatMap((slur) => {
+    const from = chainEnds.get(slur.from);
+    const to = chainEnds.get(slur.to);
+    return from && to ? [{ from: from.first, to: to.last }] : [];
+  });
+  const nextPart: Part = { ...mergePlacements(part, placements), ties: [...part.ties, ...ties],
+    ...(slurs.length ? { slurs: [...(part.slurs ?? []), ...slurs] } : {}) };
   return finalize(replacePart(score, command.partId, () => nextPart));
 }
 
@@ -645,6 +670,76 @@ export function applyEditCommand(
         ...replacePart(score, part.id, (current) => ({ ...current, clef: command.clef })),
         updatedAt: command.updatedAt,
       });
+    }
+
+    case "SetStaffLayout": {
+      const part = partOf(score, command.partId);
+      if (!part) return fail("PART_NOT_FOUND", "파트를 찾을 수 없습니다.");
+      return finalize({
+        ...replacePart(score, part.id, (current) => {
+          const next: Part = { ...current, staffLayout: "single" };
+          if (command.layout === "instrument") delete next.staffLayout;
+          return next;
+        }),
+        updatedAt: command.updatedAt,
+      });
+    }
+
+    case "SetJangguLine": {
+      if (command.on && !score.parts.some((part) => !isJangguPart(part))) return fail("PART_NOT_FOUND", "장구 줄을 붙일 악보가 없습니다.");
+      return finalize({ ...withJangguLine(score, command.on), updatedAt: command.updatedAt });
+    }
+
+    case "SetSlurFrom": {
+      const part = partOf(score, command.partId);
+      if (!part) return fail("PART_NOT_FOUND", "파트를 찾을 수 없습니다.");
+      const chain = chainIdsOf(part, command.noteId);
+      const notesById = new Map(part.measures.flatMap((measure) => measure.events).flatMap((event) => (event.kind === "note" ? [[event.id, event] as const] : [])));
+      const head = notesById.get(chain[0] ?? "");
+      if (!head) return fail("NOTE_NOT_FOUND", `note를 찾을 수 없습니다: ${command.noteId}`);
+      const target = command.to === null ? null : notesById.get(command.to);
+      if (command.to !== null && (!target || target.startTick <= head.startTick || chain.includes(target.id))) {
+        return fail("INVALID_SLUR", "이음줄은 뒤에 오는 다른 음까지만 이을 수 있습니다.");
+      }
+      const others = (part.slurs ?? []).filter((slur) => !chain.includes(slur.from));
+      const slurs = target ? [...others, { from: head.id, to: target.id }] : others;
+      return finalize(replacePart(score, part.id, (current) => ({ ...current, slurs })));
+    }
+
+    case "SetMarks": {
+      const part = partOf(score, command.partId);
+      if (!part) return fail("PART_NOT_FOUND", "파트를 찾을 수 없습니다.");
+      const head = chainIdsOf(part, command.noteId)[0];
+      if (head === undefined) return fail("NOTE_NOT_FOUND", `note를 찾을 수 없습니다: ${command.noteId}`);
+      const marks = orderedMarks(command.marks);
+      return finalize(replacePart(score, part.id, (current) => ({ ...current, measures: current.measures.map((measure) => ({
+        ...measure, events: measure.events.map((event) => {
+          if (event.kind !== "note" || event.id !== head) return event;
+          const next = { ...event, marks };
+          if (marks.length === 0) delete (next as Partial<typeof next>).marks;
+          return next;
+        }) })) })));
+    }
+
+    case "RemoveGraces":
+    case "RemoveMarks":
+    case "RemoveSlurs": {
+      const part = partOf(score, command.partId);
+      if (!part) return fail("PART_NOT_FOUND", "파트를 찾을 수 없습니다.");
+      const chain = new Set(chainIdsOf(part, command.noteId));
+      if (chain.size === 0) return fail("NOTE_NOT_FOUND", `note를 찾을 수 없습니다: ${command.noteId}`);
+      if (command.type === "RemoveSlurs") {
+        return finalize(replacePart(score, part.id, (current) => ({ ...current,
+          slurs: (current.slurs ?? []).filter((slur) => !chain.has(slur.from) && !chain.has(slur.to)) })));
+      }
+      return finalize(replacePart(score, part.id, (current) => ({ ...current, measures: current.measures.map((measure) => ({
+        ...measure, events: measure.events.map((event) => {
+          const field = command.type === "RemoveMarks" ? "marks" : "graces";
+          if (event.kind !== "note" || !chain.has(event.id) || !event[field]) return event;
+          const plain = { ...event };
+          delete plain[field];
+          return plain;
+        }) })) })));
     }
 
     case "RenameScore": {

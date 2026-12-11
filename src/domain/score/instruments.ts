@@ -107,6 +107,7 @@ const PROFILES: Record<InstrumentId, InstrumentProfile> = {
   "clarinet-a": western("clarinet-a", "A 클라리넷", CLARINET_WRITTEN, { semitones: 3, diatonicSteps: 2, label: "단3도" }),
   flute: western("flute", "플루트", { low: 60, high: 98, label: "C4–D7" }, CONCERT),
   violin: western("violin", "바이올린", { low: 55, high: 105, label: "G3–A7" }, CONCERT),
+  janggu: { id: "janggu", name: "장구", verified: false, range: null, clefs: ["treble"], tunings: [], grandStaff: false, listed: false, transposition: CONCERT },
 };
 
 export const DEFAULT_INSTRUMENT: InstrumentId = "piano";
@@ -142,9 +143,9 @@ export function exportPartName(part: Part): string {
   return !own || own === DEFAULT_PART_NAME ? instrument : `${own} (${instrument})`;
 }
 
-/** Whether this part is drawn and exported on a grand staff (its instrument's convention). */
+/** Whether this part is drawn and exported on a grand staff (its instrument's convention, unless the part asks for one staff). */
 export function usesGrandStaff(part: Part): boolean {
-  return getInstrumentProfile(instrumentOf(part)).grandStaff;
+  return part.staffLayout !== "single" && getInstrumentProfile(instrumentOf(part)).grandStaff;
 }
 
 /** Whether the instrument is written at a different pitch than it sounds. */

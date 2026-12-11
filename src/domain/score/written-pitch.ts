@@ -1,7 +1,8 @@
 import type { KeySignature, Measure, Part, Score, ScoreEvent } from "./types";
 import type { InstrumentId } from "./constants";
 import { getInstrumentProfile, instrumentOf, isTransposingInstrument } from "./instruments";
-import { transposeKeySignature, transposePitch } from "../music-theory/transpose";
+import { transposeKeySignature } from "../music-theory/transpose";
+import { transposeNote } from "./graces";
 import type { TransposeInterval, TransposeResult } from "../music-theory/transpose";
 import { KEY_SIGNATURE_OPTIONS } from "../music-theory/key-signatures";
 
@@ -43,9 +44,9 @@ function writtenPart(part: Part): Part | null {
     const events: ScoreEvent[] = [];
     for (const event of measure.events) {
       if (event.kind === "rest") { events.push(event); continue; }
-      const pitch = transposePitch(event.pitch, interval);
-      if (!pitch.ok) return null;
-      events.push({ ...event, pitch: pitch.value });
+      const moved = transposeNote(event, interval);
+      if (!moved.ok) return null;
+      events.push(moved.value);
     }
     measures.push({ ...measure, events });
   }

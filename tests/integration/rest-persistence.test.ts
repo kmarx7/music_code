@@ -24,7 +24,7 @@ it("saves mixed rest/tied-note edits and reopens identical content after undo/re
   const reopened = createIndexedDbScoreRepository({ dbName });
   expect(await reopened.load(edited.id)).toEqual(edited);
   expect((await reopened.load(edited.id))!.parts[0].ties).toEqual(initial.parts[0].ties);
-  expect(edited.schemaVersion).toBe(3);
+  expect(edited.schemaVersion).toBe(4);
   expect(store.dispatch({ type: "DeleteEvent", partId, eventId: "r" })?.ok).toBe(true);
   await persist(repository, store.getState()!.current);
   expect(await reopened.load(initial.id)).toEqual(initial);

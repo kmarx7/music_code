@@ -1,3 +1,4 @@
+import { pitchedParts } from "./janggu";
 import type { KeySignature, Score } from "./types";
 import { transposeScore, transposeValidatedScore, type TransposeSpec } from "./transpose-core";
 import { analyzeScoreRange, type RangeAnalysis } from "./range";
@@ -56,7 +57,7 @@ export function recommendTranspositions(score: Score, target: TargetMidiRange): 
     const belowSemitones = Math.max(0, target.minMidi - range.minMidi!);
     const aboveSemitones = Math.max(0, range.maxMidi! - target.maxMidi);
     const violations: RangeViolation[] = [];
-    for (const part of candidate.parts) {
+    for (const part of pitchedParts(candidate)) {
       const continuations = new Set(part.ties.map((tie) => tie.to));
       for (const measure of part.measures) for (const event of measure.events) {
         if (event.kind !== "note" || continuations.has(event.id)) continue;

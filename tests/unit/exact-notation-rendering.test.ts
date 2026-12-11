@@ -9,6 +9,7 @@ const capture = vi.hoisted(() => ({ voices: [] as Voice[], ties: [] as { firstNo
 vi.mock("vexflow", async (original) => {
   const v = await original<typeof import("vexflow")>();
   return { ...v,
+    Beam: class extends v.Beam { draw() {} },
     Renderer: class { static Backends = { SVG: 1 }; resize() {} getContext() { return {}; } },
     Stave: class extends v.Stave { draw() {} },
     Voice: class extends v.Voice { constructor(time: ConstructorParameters<typeof v.Voice>[0]) { super(time); capture.voices.push(this); } draw(_context: unknown, stave: InstanceType<typeof v.Stave>) { this.getTickables().forEach((note) => note.setStave(stave)); } },

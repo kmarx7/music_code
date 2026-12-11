@@ -70,7 +70,7 @@ it("migrates a supported v1 in memory while preserving its original record on re
   expect(await raw(dbName, current.id)).toEqual(original);
   // A subsequent normal edit/save may persist the supported, validated current (v3) representation.
   await persist(repository, { ...opened.score, title: "edited" });
-  expect((await repository.load(current.id))!.schemaVersion).toBe(3);
+  expect((await repository.load(current.id))!.schemaVersion).toBe(4);
 });
 it("migrates a stored v2 (no instrument) to the piano in memory while preserving its original record on read", async () => {
   const { dbName, repository } = setup();
@@ -82,7 +82,7 @@ it("migrates a stored v2 (no instrument) to the piano in memory while preserving
   expect(opened.score).toEqual(current); expect(opened.score.parts[0].instrument).toBe("piano");
   expect(await raw(dbName, current.id)).toEqual(original);
   await persist(repository, { ...opened.score, title: "edited" });
-  expect((await repository.load(current.id))!.schemaVersion).toBe(3);
+  expect((await repository.load(current.id))!.schemaVersion).toBe(4);
 });
 it("read errors are distinct from missing and cannot cause a create", async () => {
   const { dbName, repository } = setup(); const initial = tiedScore(); await persist(repository, initial);

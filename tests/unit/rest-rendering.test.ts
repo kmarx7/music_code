@@ -14,7 +14,7 @@ vi.mock("vexflow", async (importOriginal) => {
   const actual = await importOriginal<typeof import("vexflow")>();
   class Stave {
     constructor(private x = 0) {}
-    getNoteStartX() { return this.x + 20; } getNoteEndX() { return this.x + 200; }
+    setWidth() { return this; } getNoteStartX() { return this.x + 20; } getNoteEndX() { return this.x + 200; }
     addClef() { return this; } addKeySignature(key: string) { captured.keys.push(key); return this; }
     addTimeSignature(meter: string) { captured.meters.push(meter); return this; } setContext() { return this; } draw() {}
   }
@@ -25,7 +25,7 @@ vi.mock("vexflow", async (importOriginal) => {
       addTickables(notes: Tickable[]) { captured.voices.push(notes); return super.addTickables(notes); }
       draw() {}
     },
-    Formatter: class { joinVoices() { return this; } format() { return this; } },
+    Formatter: class { preCalculateMinTotalWidth() { return 0; } joinVoices() { return this; } format() { return this; } },
     StaveTie: class {
       constructor(notes: { firstNote?: StaveNote; lastNote?: StaveNote }) { captured.ties.push(notes); }
       setContext() { return this; } draw() {}

@@ -10,6 +10,7 @@ const captured = vi.hoisted(() => ({ voices: [] as Tickable[][], widths: [] as n
 vi.mock("vexflow", async (original) => {
   const actual = await original<typeof import("vexflow")>();
   return { ...actual,
+    Beam: class extends actual.Beam { draw() {} },
     Renderer: class { static Backends = { SVG: 1 }; resize(...size: number[]) { captured.sizes.push(size); } getContext() { return {}; } },
     Stave: class extends actual.Stave {
       draw() { captured.widths.push(this.getWidth()); }

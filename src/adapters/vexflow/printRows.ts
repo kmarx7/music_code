@@ -1,4 +1,5 @@
 import type { NoteLabelMode } from "@/domain/music-theory";
+import { isJangguPart } from "@/domain/score";
 import type { Score } from "@/domain/score/types";
 import { renderScoreInto, STAFF_ROW_LAYOUT, staffRowGeometry } from "./renderScore";
 
@@ -36,12 +37,13 @@ export async function renderPrintRows(host: HTMLDivElement, score: Score, labelM
   const svg = host.querySelector("svg");
   if (!svg) return [];
   const part = score.parts[0];
-  const { rowHeight, bassOffset } = part ? staffRowGeometry(part, labelMode)
-    : { rowHeight: labelMode === "none" ? STAFF_ROW_LAYOUT.rowHeight : STAFF_ROW_LAYOUT.labelledRowHeight, bassOffset: 0 };
+  // The janggu line under the score prints in the same row as the staff above it.
+  const { rowHeight, bassOffset, jangguOffset } = part ? staffRowGeometry(part, labelMode, score.parts.slice(1).some(isJangguPart))
+    : { rowHeight: labelMode === "none" ? STAFF_ROW_LAYOUT.rowHeight : STAFF_ROW_LAYOUT.labelledRowHeight, bassOffset: 0, jangguOffset: 0 };
   const view = svg.viewBox?.baseVal;
   const canvas = view && view.width > 0 ? { x: view.x, width: view.width } : { x: 0, width: Number(svg.getAttribute("width")) || svg.getBBox().width };
   const groups = Array.from(svg.children).filter((child): child is SVGGElement => child.matches("g[data-staff-row]"));
-  const boxes = groups.map((group) => printRowViewBox(group.getBBox(), Number(group.getAttribute("data-staff-row")), rowHeight, canvas, bassOffset));
+  const boxes = groups.map((group) => printRowViewBox(group.getBBox(), Number(group.getAttribute("data-staff-row")), rowHeight, canvas, Math.max(bassOffset, jangguOffset)));
   const left = Math.min(...boxes.map((box) => box.x));
   const right = Math.max(...boxes.map((box) => box.x + box.width));
   return groups.map((group, index) => {

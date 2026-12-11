@@ -1,3 +1,4 @@
+import type { NoteMark } from "./types";
 import type { DiatonicStep } from "./types";
 
 /*
@@ -22,9 +23,14 @@ export interface ImportedNote {
   cue: boolean;
   tieStart: boolean;
   tieStop: boolean;
+  /** Marks printed on the note. */
+  marks?: NoteMark[];
+  /** Numbers of the slurs that start or stop here. */
+  slurStarts?: number[];
+  slurStops?: number[];
 }
 
-export interface ImportedMeasure { number: string; startTick: number; lengthTicks: number; implicit: boolean }
+export interface ImportedMeasure { number: string; startTick: number; lengthTicks: number; implicit: boolean; /** A new staff line starts here in the original. */ newSystem?: true }
 
 export interface ImportedTimeSignature { tick: number; numerator: number; denominator: number }
 export interface ImportedKey { tick: number; fifths: number; mode: string | null; nonStandard: boolean }
@@ -51,4 +57,6 @@ export interface ImportedScore {
    * emptyMeasures: measures with nothing in them that joinImportedPages removed (photo recognition).
    */
   ignored: { repeats: number; lyrics: number; directions: number; drums?: number; emptyMeasures?: number };
+  /** Numbers of the measures whose misread length was fitted to the time signature (photo recognition). */
+  fixedMeasures?: string[];
 }

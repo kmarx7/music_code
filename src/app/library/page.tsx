@@ -9,6 +9,7 @@ import { downloadScoreJson } from "@/adapters/file-export/json";
 import { getScoreRepository } from "@/adapters/indexeddb";
 import { formatDate } from "@/shared";
 import { StoragePersistence } from "@/features/score-library";
+import { BrandLink } from "../BrandLink";
 
 const page: React.CSSProperties = {
   maxWidth: 820,
@@ -125,6 +126,7 @@ export default function LibraryPage() {
 
   return (
     <main style={page}>
+      <div style={{ marginBottom: 12 }}><BrandLink /></div>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginBottom: 16 }}>
         <Link href="/" style={{ fontSize: 13, color: "#1b2a4a" }}>
           ← 홈

@@ -1,3 +1,4 @@
+import { pitchedParts } from "./janggu";
 import type { Part, Pitch, Score } from "./types";
 import { formatNoteLabel } from "../music-theory/note-label";
 
@@ -39,5 +40,6 @@ function rangeOf(parts: readonly Part[]): PitchRange {
 
 /** Read-only projection of canonical pitches. Input validity remains the edit/import boundary's responsibility. */
 export function analyzeScoreRange(score: Score): RangeAnalysis {
-  return { ...rangeOf(score.parts), parts: score.parts.map((part) => ({ partId: part.id, ...rangeOf([part]) })) };
+  const parts = pitchedParts(score);
+  return { ...rangeOf(parts), parts: parts.map((part) => ({ partId: part.id, ...rangeOf([part]) })) };
 }

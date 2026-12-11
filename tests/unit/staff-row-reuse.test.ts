@@ -10,7 +10,7 @@ type Node = { row: string | null; parentNode: unknown; children: Node[]; attribu
   setAttribute(key: string, value: string): void; appendChild(node: Node): void; remove(): void; replaceWith(node: Node): void };
 const capture = vi.hoisted(() => ({
   voices: [] as Voice[], ties: [] as { firstNote?: unknown; lastNote?: unknown; parent: unknown }[],
-  opened: [] as unknown[], context: null as null | { parent: unknown }, svgs: [] as unknown[],
+  curves: [] as { from?: unknown; to?: unknown; parent: unknown }[], opened: [] as unknown[], context: null as null | { parent: unknown }, svgs: [] as unknown[],
 }));
 vi.mock("vexflow", async (original) => {
   const v = await original<typeof import("vexflow")>();
@@ -50,6 +50,12 @@ vi.mock("vexflow", async (original) => {
     },
     Stave: class extends v.Stave { draw() {} },
     Voice: class extends v.Voice { constructor(time: ConstructorParameters<typeof v.Voice>[0]) { super(time); capture.voices.push(this); } draw(_context: unknown, stave: InstanceType<typeof v.Stave>) { this.getTickables().forEach((note) => note.setStave(stave)); } },
+    Curve: class {
+      static Position = v.Curve.Position;
+      constructor(private from?: unknown, private to?: unknown) {}
+      setContext() { return this; }
+      draw() { capture.curves.push({ from: this.from, to: this.to, parent: capture.context?.parent }); }
+    },
     StaveTie: class {
       constructor(private link: { firstNote?: unknown; lastNote?: unknown }) {}
       setContext() { return this; }
@@ -191,4 +197,54 @@ it("holds the staff height while the first drawing loads, so controls below it d
   expect(labelled.style.minHeight).toBe("580px");
   await third.catch(() => {});
   expect(labelled.style.minHeight).toBe("");
+});
+
+it("draws grace notes and slurs, and redraws only the rows they touch", async () => {
+  const element = host();
+  const plain = score();
+  await renderScoreInto(element, plain); reset(); capture.curves.length = 0;
+  const part = plain.parts[0];
+  const graced: Score = { ...plain, parts: [{ ...part, measures: part.measures.map((measure) => (measure.index === 1
+    ? { ...measure, events: measure.events.map((event) => ({ ...event, graces: { slur: true, pitches: [{ step: "B" as const, alter: 0 as const, octave: 3, midi: 59 }] } } as ScoreEvent)) } : measure)) }] };
+  await renderScoreInto(element, graced);
+  expect(rows(capture.opened)).toEqual(["0"]);
+  expect(capture.voices.flatMap((voice) => voice.getTickables()).flatMap((note) => note.getModifiers()).filter((modifier) => modifier.getCategory() === "GraceNoteGroup")).toHaveLength(1);
+  reset();
+  // n3 is the last note of row 0 and n4 the first of row 1: one half in each row.
+  await renderScoreInto(element, { ...graced, parts: [{ ...graced.parts[0], slurs: [{ from: "n3", to: "n4" }] }] });
+  expect(rows(capture.opened)).toEqual(["0", "1"]);
+  expect(capture.curves.map((curve) => [Boolean(curve.from), Boolean(curve.to), (curve.parent as Node).row])).toEqual([[true, false, "0"], [false, true, "1"]]);
+  reset(); capture.curves.length = 0;
+  await renderScoreInto(element, graced);
+  expect(rows(capture.opened)).toEqual(["0", "1"]); expect(capture.curves).toEqual([]);
+});
+
+it("starts rows at the original line breaks", async () => {
+  const value = score();
+  const part = value.parts[0];
+  await renderScoreInto(host(), { ...value, parts: [{ ...part, measures: part.measures.map((measure) => ([2, 4, 8].includes(measure.index) ? { ...measure, newSystem: true as const } : measure)) }] });
+  expect(rows(capture.opened)).toEqual(["0", "1", "2", "3"]);
+});
+
+it("draws the marks of a note and redraws only its row when they change", async () => {
+  const element = host();
+  const plain = score();
+  await renderScoreInto(element, plain); reset();
+  const part = plain.parts[0];
+  const marked: Score = { ...plain, parts: [{ ...part, measures: part.measures.map((measure) => (measure.index === 5
+    ? { ...measure, events: measure.events.map((event) => ({ ...event, marks: ["staccato", "fermata", "trill"] } as ScoreEvent)) } : measure)) }] };
+  await renderScoreInto(element, marked);
+  expect(rows(capture.opened)).toEqual(["1"]);
+  const categories = capture.voices.flatMap((voice) => voice.getTickables()).flatMap((note) => note.getModifiers()).map((modifier) => modifier.getCategory());
+  expect(categories.filter((category) => category === "Articulation")).toHaveLength(2);
+  expect(categories.filter((category) => category === "Ornament")).toHaveLength(1);
+});
+
+it("draws gayageum marks as their own shapes above the note", async () => {
+  const plain = score();
+  const part = plain.parts[0];
+  await renderScoreInto(host(), { ...plain, parts: [{ ...part, measures: part.measures.map((measure) => (measure.index === 0
+    ? { ...measure, events: measure.events.map((event) => ({ ...event, marks: ["gy-cup-stem", "gy-wave"] } as ScoreEvent)) } : measure)) }] });
+  const modifiers = capture.voices.flatMap((voice) => voice.getTickables()).flatMap((note) => note.getModifiers());
+  expect(modifiers.filter((modifier) => modifier.getCategory() === "Annotation")).toHaveLength(2);
 });

@@ -34,11 +34,16 @@ export function planPaste(
     if (from === undefined || to === undefined) return { ok: false, message: "클립보드의 붙임줄 정보가 올바르지 않습니다." };
     ties.push({ from, to });
   }
+  const slurs = (clipboard.slurs ?? []).flatMap((slur) => {
+    const from = freshIds.get(slur.from);
+    const to = freshIds.get(slur.to);
+    return from !== undefined && to !== undefined ? [{ from, to }] : [];
+  });
   return {
     ok: true,
     command: {
       type: "PasteEvents", partId: part.id, startTick: input.startTick,
-      clipboard: { lengthTicks: clipboard.lengthTicks, events, ties },
+      clipboard: { lengthTicks: clipboard.lengthTicks, events, ties, ...(slurs.length ? { slurs } : {}) },
     },
   };
 }

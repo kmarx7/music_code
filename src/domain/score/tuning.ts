@@ -1,3 +1,4 @@
+import { pitchedParts } from "./janggu";
 import type { Part, Score } from "./types";
 import { getInstrumentProfile, instrumentOf, type InstrumentTuning } from "./instruments";
 
@@ -34,7 +35,7 @@ export function recommendTunings(score: Score): readonly TuningRecommendation[] 
   if (!profile.verified) return [];
   return profile.tunings
     .map((tuning, order) => ({ tuning, order, keyMatch: tuning.keyFifths === part.keySignature.fifths,
-      pressed: score.parts.reduce((sum, candidate) => sum + pressedNoteIds(candidate, tuning).size, 0) }))
+      pressed: pitchedParts(score).reduce((sum, candidate) => sum + pressedNoteIds(candidate, tuning).size, 0) }))
     .sort((a, b) => a.pressed - b.pressed || Number(b.keyMatch) - Number(a.keyMatch) || a.order - b.order)
     .map(({ tuning, pressed, keyMatch }) => ({ tuning, pressed, keyMatch }));
 }

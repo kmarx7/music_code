@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createNewScore } from "@/application";
 import { getScoreRepository } from "@/adapters/indexeddb";
 import { parseScoreSetup, ScoreSetupFields } from "@/features/score-setup";
+import { BrandLink } from "../BrandLink";
 
 /**
  * Piano start (Phase 7 decision 3): one setup step, then the editor in input mode. Nothing is saved until "만들기";
@@ -37,7 +38,7 @@ export default function NewScorePage() {
 
   return (
     <main className="hb-narrow">
-      <Link href="/" className="hb-link">← 홈</Link>
+      <div className="hb-topbar"><BrandLink /><Link href="/" className="hb-link">← 홈</Link></div>
       <h1 className="hb-title" style={{ marginTop: 16 }}>피아노로 새 악보</h1>
       <form noValidate onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
         <ScoreSetupFields />

@@ -1,7 +1,8 @@
 import { NOTATABLE_DURATIONS } from "./tie";
 import type { NotatableDuration } from "./tie";
 import { measureStartTick, measureTicks } from "./create";
-import type { Part, ScoreEvent } from "./types";
+import { TICKS_PER_QUARTER } from "./constants";
+import type { Part, ScoreEvent, TimeSignature } from "./types";
 
 /** Rendering budgets, never limits on reading or persisting canonical Score data. */
 export const MAX_NOTATION_FRAGMENTS = 64;
@@ -114,4 +115,32 @@ export function planPartNotation(part: Part): PartNotationResult {
     measures.push(fragments);
   }
   return { ok: true, measures };
+}
+
+/** Beat that beams follow: the dotted quarter in 6/8, 9/8 and 12/8, the whole bar in 3/8, otherwise the quarter. */
+function beamBeatTicks({ numerator, denominator }: TimeSignature): number {
+  return denominator === 8 && numerator % 3 === 0 ? (TICKS_PER_QUARTER * 3) / 2 : TICKS_PER_QUARTER;
+}
+
+/**
+ * Which glyphs of one measure share a beam, as positions in `fragments`: neighbouring eighths or shorter inside one
+ * beat. A rest, a silent gap, a longer note or a change of staff (`staves`, one entry per fragment) ends the group.
+ */
+export function beamGroups(fragments: readonly NotationFragment[], timeSignature: TimeSignature, measureStart: number,
+  staves?: readonly number[]): number[][] {
+  const beat = beamBeatTicks(timeSignature);
+  const groups: number[][] = [];
+  let group: number[] = [];
+  let groupBeat = -1;
+  let end = -1;
+  const close = () => { if (group.length > 1) groups.push(group); group = []; };
+  fragments.forEach((fragment, position) => {
+    const at = Math.floor((fragment.startTick - measureStart) / beat);
+    const last = group.at(-1);
+    if (last !== undefined && (at !== groupBeat || fragment.startTick !== end || staves?.[last] !== staves?.[position])) close();
+    if (fragment.event.kind === "note" && fragment.duration.base >= 8) { group.push(position); groupBeat = at; } else close();
+    end = fragment.startTick + fragment.duration.ticks;
+  });
+  close();
+  return groups;
 }

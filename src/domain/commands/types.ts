@@ -1,4 +1,4 @@
-import type { Clef, KeySignature, NoteEvent, RestEvent, TimeSignature } from "@/domain/score/types";
+import type { Clef, KeySignature, NoteEvent, NoteMark, RestEvent, TimeSignature } from "@/domain/score/types";
 import type { InstrumentId } from "@/domain/score/constants";
 import type { ClipboardPayload } from "@/domain/score/clipboard";
 import type { TransposeSpec } from "@/domain/score/transpose";
@@ -30,6 +30,20 @@ export type EditCommand =
   | { type: "UpdateNote"; partId: string; noteId: string; patch: NotePatch }
   /** 이벤트를 삭제하고, 그 이벤트와 연결된 타이 링크를 함께 제거한다. */
   | { type: "DeleteEvent"; partId: string; eventId: string }
+  /** v4: the small notes before this note. */
+  | { type: "RemoveGraces"; partId: string; noteId: string }
+  /** v4: the marks printed on this note (staccato, fermata…). */
+  | { type: "RemoveMarks"; partId: string; noteId: string }
+  /** v4: the marks of this note (kept on the first note of its tie chain); an empty list removes them. */
+  /** v4: the slur that starts on this note (its tie chain's first note) goes to `to`, a later note; null removes it. */
+  /** 2026-12-09: the janggu line under the score, added (empty, same measures) or taken away. */
+  | { type: "SetJangguLine"; on: boolean; updatedAt: string }
+  | { type: "SetSlurFrom"; partId: string; noteId: string; to: string | null }
+  | { type: "SetMarks"; partId: string; noteId: string; marks: NoteMark[] }
+  /** v4: every slur that starts or ends on this note (or on a note tied to it). */
+  | { type: "RemoveSlurs"; partId: string; noteId: string }
+  /** v4, notation only: one staff, or the instrument's own convention. */
+  | { type: "SetStaffLayout"; partId: string; layout: "single" | "instrument"; updatedAt: string }
   | { type: "InsertRest"; partId: string; measureId: string; rest: RestEvent }
   /** 쉼표만 이동/길이 변경한다. 다른 이벤트는 이동하지 않으며 마디 초과·충돌은 거부한다. */
   | { type: "UpdateRest"; partId: string; restId: string; patch: Partial<Pick<RestEvent, "startTick" | "durationTicks">> }
@@ -57,6 +71,7 @@ export type EditCommand =
 export type CommandErrorCode =
   | TransposeErrorCode
   | "INVALID_TITLE"
+  | "INVALID_SLUR"
   | "INVALID_KEY_SIGNATURE"
   | "INVALID_INSTRUMENT"
   | "INVALID_CLEF"

@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { createTranscribedScore } from "@/application";
 import { getScoreRepository } from "@/adapters/indexeddb";
 import { HummingFlow } from "@/features/audio-recording";
+import { BrandLink } from "../BrandLink";
 
 /** Humming start (Phase 7 decision 2, PRD §4 `/record`). The score is first saved at step ④ "악보 만들기". */
 export default function RecordPage() {
   const router = useRouter();
   return (
     <main className="hb-narrow" style={{ maxWidth: 720 }}>
-      <Link href="/" className="hb-link">← 그만두기</Link>
+      <div className="hb-topbar"><BrandLink /><Link href="/" className="hb-link">← 그만두기</Link></div>
       <div style={{ marginTop: 16 }}>
         <HummingFlow onCreate={async (setup, clipboard) => {
           const id = crypto.randomUUID();

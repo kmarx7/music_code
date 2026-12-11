@@ -6,6 +6,7 @@ import type {
   TimeSignature,
 } from "@/domain/score/types";
 import {
+  NOTE_MARKS,
   MIDI_MAX,
   MIDI_MIN,
   SCORE_SCHEMA_VERSION,
@@ -17,6 +18,7 @@ import {
 import { measureStartTick, measureTicks } from "@/domain/score/create";
 import { findTieIssues } from "@/domain/score/tie";
 import { isInstrumentId } from "@/domain/score/instruments";
+import { isJangguPart, jangguStrokeOf } from "@/domain/score/janggu";
 import {
   isAlterInRange,
   isDiatonicStep,
@@ -29,6 +31,9 @@ export interface ValidationIssue {
   code: string;
   message: string;
 }
+
+/** More small notes than this before one note is a misread, not an ornament. */
+export const MAX_GRACE_NOTES = 8;
 
 const isInteger = (value: number): boolean => Number.isInteger(value);
 
@@ -164,6 +169,17 @@ function validateEvents(
     }
     if (event.kind === "note") {
       validatePitch(event.pitch, `${eventPath}.pitch`, issues);
+      if (event.graces) {
+        const { pitches } = event.graces;
+        if (pitches.length < 1 || pitches.length > MAX_GRACE_NOTES) {
+          issues.push({ path: `${eventPath}.graces`, code: "INVALID_GRACES", message: `꾸밈음은 1..${MAX_GRACE_NOTES}개여야 합니다 (${pitches.length}).` });
+        }
+        pitches.forEach((pitch, index) => validatePitch(pitch, `${eventPath}.graces[${index}]`, issues));
+      }
+      if (event.marks && (event.marks.length === 0 || new Set(event.marks).size !== event.marks.length
+          || event.marks.some((mark) => !(NOTE_MARKS as readonly string[]).includes(mark)))) {
+        issues.push({ path: `${eventPath}.marks`, code: "INVALID_MARKS", message: "음표 기호는 서로 다른 알려진 기호 1개 이상이어야 합니다." });
+      }
       if (!isInteger(event.velocity) || event.velocity < 0 || event.velocity > 127) {
         issues.push({
           path: `${eventPath}.velocity`,
@@ -275,6 +291,7 @@ export function validateScore(score: Score): ValidationIssue[] {
     }
     validateTimeSignature(part.timeSignature, `${partPath}.timeSignature`, issues);
     validateKeySignature(part, `${partPath}.keySignature`, issues);
+    if (isJangguPart(part)) validateJangguLine(score, part, partPath, issues);
 
     if (part.measures.length === 0) {
       issues.push({
@@ -302,12 +319,39 @@ export function validateScore(score: Score): ValidationIssue[] {
       validateEvents(part, position, issues);
     });
 
+    if (part.slurs?.length) {
+      const starts = new Map(part.measures.flatMap((measure) => measure.events)
+        .filter((event) => event.kind === "note").map((event) => [event.id, event.startTick]));
+      for (const slur of part.slurs) {
+        const from = starts.get(slur.from);
+        const to = starts.get(slur.to);
+        if (from === undefined || to === undefined || from >= to) {
+          issues.push({ path: `${partPath}.slurs[${slur.from}->${slur.to}]`, code: "INVALID_SLUR",
+            message: `이음줄은 앞 음표에서 뒤 음표로 이어져야 합니다 (${slur.from} → ${slur.to}).` });
+        }
+      }
+    }
+
     for (const issue of findTieIssues(part, { pathPrefix: partPath })) {
       issues.push(issue);
     }
   }
 
   return issues;
+}
+
+/** The janggu line: one, never first, as long as the score and in its meter, holding strokes only. */
+function validateJangguLine(score: Score, part: Part, path: string, issues: ValidationIssue[]): void {
+  const first = score.parts[0]!;
+  const fail = (message: string) => issues.push({ path, code: "INVALID_JANGGU", message });
+  if (part === first || score.parts.filter(isJangguPart).length > 1) fail("장구 줄은 악보 아래에 하나만 둘 수 있습니다.");
+  if (part.measures.length !== first.measures.length) fail("장구 줄의 마디 수는 악보와 같아야 합니다.");
+  if (part.timeSignature.numerator !== first.timeSignature.numerator || part.timeSignature.denominator !== first.timeSignature.denominator) {
+    fail("장구 줄의 박자는 악보와 같아야 합니다.");
+  }
+  const strokes = part.measures.flatMap((measure) => measure.events).flatMap((event) => (event.kind === "note"
+    ? [event.pitch, ...(event.graces?.pitches ?? [])] : []));
+  if (strokes.some((pitch) => !jangguStrokeOf(pitch))) fail("장구 줄에는 그대로·누르기·튕기기 칠 자리만 넣을 수 있습니다.");
 }
 
 export function isScoreEvent(score: Score, eventId: string): ScoreEvent | null {

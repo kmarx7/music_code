@@ -6,6 +6,7 @@ import { listScores, type ScoreSummary } from "@/application";
 import { getScoreRepository } from "@/adapters/indexeddb";
 import { formatDate } from "@/shared";
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from "./brand";
+import { BrandMark } from "./BrandLink";
 
 const RECENT_COUNT = 3;
 
@@ -37,9 +38,8 @@ export default function HomePage() {
 
   return (
     <main style={page}>
-      <p style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 28px", fontSize: 15, fontWeight: 700, color: "#1b2a4a" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- 24px static SVG mark; next/image adds nothing here */}
-        <img src="/icon.svg" alt="" width={24} height={24} />
+      <p className="hb-brand" style={{ gap: 12, margin: "0 0 24px", fontSize: 22 }}>
+        <BrandMark size={48} />
         <span data-testid="brand">{PRODUCT_NAME}</span>
       </p>
       <h1 style={{ fontSize: 30, lineHeight: 1.25, letterSpacing: "-0.02em", margin: "0 0 12px" }}>
